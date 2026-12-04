@@ -1,11 +1,11 @@
 ---
 name: omts-setup
-description: Sets up a Nebius L40S cloud machine and installs Intrinsic Core plus the OMTS robot simulation on it, for the Voxel51 x Intrinsic workshop. Use when the user asks to get set up for the workshop, create the Nebius machine, install Intrinsic Core or OMTS, check setup status, or recover after the machine was preempted or restarted.
+description: Sets up a Nebius L40S cloud machine and installs Intrinsic Core plus the OMTS robot simulation on it, for the Voxel51 x Intrinsic workshop. Use when the user asks to get set up for the workshop, create the Nebius machine, install Intrinsic Core or OMTS, check setup status, watch the simulation in RViz, set up the robot's perception (SAM 3 models, Hugging Face login), or recover after the machine was preempted or restarted.
 ---
 
 # OMTS workshop setup
 
-Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running on a Nebius GPU machine." All the install logic lives in scripts that were tested end to end; your job is to run them, read their results, and handle the few steps only a human can do. Don't reinvent the steps: the scripts encode fixes for problems that aren't obvious.
+Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running on a Nebius GPU machine." All the install logic lives in scripts that were tested end to end; your job is to run them, read their results, and handle the few steps only a human can do. Don't reinvent the steps. The scripts encode fixes for problems that aren't obvious.
 
 ## Rules
 
@@ -20,7 +20,8 @@ Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running 
 | When | What | Why it can't be you |
 | --- | --- | --- |
 | Before anything | Sign up at [console.nebius.com](https://console.nebius.com), set up billing, run `nebius profile create` | Browser login |
-| Before step 03 (perception) | Request access to [facebook/sam3](https://huggingface.co/facebook/sam3) on Hugging Face. Meta approves it by hand, which can take days. | Their account |
+| Before step 04 (perception) | Request access to [facebook/sam3](https://huggingface.co/facebook/sam3) on Hugging Face. Meta approves it by hand, which can take days. | Their account |
+| Step 04, when `perception.sh` exits 30 | On the machine: `~/.local/bin/hf auth login`, pasting their Hugging Face token | Their token |
 | If the L40S quota is 0 | Request L40S quota in the Nebius console | Their account |
 
 ## Procedure
@@ -57,9 +58,42 @@ Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running 
 
 4. Read-only progress check at any time: `ssh omts-sim 'cd ~/workshop_setup && ./status.sh'`.
 
+### Part C: the viewer (`setup/03_viewer/README.md`)
+
+1. Copy and start it:
+
+   ```bash
+   ssh omts-sim 'mkdir -p ~/workshop_setup/viewer'
+   scp setup/03_viewer/{Containerfile,start.sh,viewer.sh} omts-sim:~/workshop_setup/viewer/
+   ssh omts-sim 'cd ~/workshop_setup/viewer && ./viewer.sh'
+   ```
+
+   The first run builds a container image (~2 minutes). After a restart of the machine, rerun `viewer.sh`.
+2. Give the user these two steps; the port forward has to run on *their* laptop:
+   - `ssh -N -L 6080:localhost:6080 omts-sim` (leave it running)
+   - Open `http://localhost:6080/vnc.html?autoconnect=1&resize=scale`
+3. Never make port 6080 public: the viewer has no password.
+
+### Part D: perception (`setup/04_perception/README.md`)
+
+1. Copy and run the script. Allow up to 15 minutes for the command:
+
+   ```bash
+   ssh omts-sim 'mkdir -p ~/workshop_setup/perception'
+   scp setup/04_perception/perception.sh omts-sim:~/workshop_setup/perception/
+   ssh omts-sim 'cd ~/workshop_setup/perception && ./perception.sh'
+   ```
+
+2. Act on the exit code. 0 means done. 30 means the user must log in (see the table above); then run it again. 1 means a step failed; read the printed log lines and match them to [Known problems](#known-problems).
+3. Verify with one cycle (about 2 minutes; it must print `Execution successful`):
+
+   ```bash
+   ssh omts-sim 'cd ~/intrinsic-omts && bazel run //src:omts_app -- --address=localhost:17080 --config=configs/omts/app_config.yaml --num_cycles=1'
+   ```
+
 ### Done
 
-`ssh omts-sim 'cd ~/workshop_setup && ./status.sh'` prints `Everything is set up.` and exits 0. Tell the user, and remind them to stop the machine when they're not using it (`nebius compute instance stop --id "$VM_ID"`, from `setup/01_nebius_vm/README.md`).
+`ssh omts-sim 'cd ~/workshop_setup && ./status.sh'` prints `Everything is set up.` and exits 0, the user sees the robot in their browser (Part C), and one cycle prints `Execution successful` (Part D). Tell the user, and remind them to stop the machine when they're not using it (`nebius compute instance stop --id "$VM_ID"`, from `setup/01_nebius_vm/README.md`).
 
 ## Known problems
 
@@ -67,7 +101,9 @@ Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running 
 | --- | --- | --- |
 | `pricing model must be specified for a preemptible instance` or `only "fail" recovery policy is supported` | A preemptible flag is missing from `instance create` | Use all three: `--preemptible-on-preemption STOP --follows-spot-price --recovery-policy fail` |
 | `nebius` login page ends on "refused to connect" | The browser is on a different machine than the terminal | Forward the port in the link's `redirect_uri`: `ssh -N -L <port>:127.0.0.1:<port> <host>`, then reload |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | The machine has a dynamic public IP that was released while it was stopped; another machine now has that address | Never accept the new key or edit `known_hosts`. Start the machine, make its IP static and update `~/.ssh/config`, as in the Troubleshooting table of `setup/01_nebius_vm/README.md`. |
 | `ssh: connect to host ... timed out` | The machine is stopped (preemptible machines can be stopped at any time) or booting | Check: `nebius compute instance get --id "$VM_ID" --format jsonpath='{.status.state}'`. If `STOPPED`, run `nebius compute instance start --id "$VM_ID"`, wait 30 seconds, then rerun `setup.sh`. |
 | Step 3: `cp: cannot open '/etc/rancher/k3s/k3s.yaml' ... Permission denied` | The `adm` group isn't active in this login | Rerun `setup.sh` in a new SSH session |
 | `simulation did not come up` | The deployment didn't become healthy within 5 minutes | Rerun `setup.sh`; it redeploys. If it repeats, report `kubectl get pods -n app-resources` to the user. |
-| `nvidia-pose-estimator-service` restarting | Its model files come in step 03 | Expected; ignore it |
+| `nvidia-pose-estimator-service` restarting | Its model files come in step 04 | Expected before step 04; run `perception.sh` |
+| `Pose estimation resulted in 0 detections` | The block is out of the camera's view, or the registration is stale | Run `perception.sh`; then `inctl world reset --address=localhost:17080` on the machine and retry the cycle. Never change the prompt by re-registering by hand: the old registration silently stays (the script handles it). |

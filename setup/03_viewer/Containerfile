@@ -1,0 +1,22 @@
+# RViz for watching OMTS, in a virtual desktop you open in a browser (noVNC).
+#
+# Intrinsic Core's RViz tutorial uses ROS 2 Lyrical, which is only packaged for
+# Ubuntu 26.04. The machine runs 24.04, so RViz runs in this 26.04 container.
+FROM docker.io/osrf/ros:lyrical-desktop
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-lyrical-rmw-zenoh-cpp xvfb x11vnc novnc websockify openbox \
+    && rm -rf /var/lib/apt/lists/*
+
+# OMTS's RViz layout: robot and workcell markers, TF frames, and the
+# /detections image. Pinned to the commit that added it (Apache-2.0).
+ADD https://raw.githubusercontent.com/intrinsic-ai/intrinsic-omts/16491e389dc5f5d05b6e20928a900a1126daa384/configs/omts/omts.rviz /config/omts.rviz
+
+# Open every window maximized, so RViz fills the browser tab.
+RUN mkdir -p /root/.config/openbox && printf '%s\n' \
+      '<openbox_config xmlns="http://openbox.org/3.4/rc"><applications>' \
+      '<application class="*"><maximized>yes</maximized></application>' \
+      '</applications></openbox_config>' > /root/.config/openbox/rc.xml
+
+COPY start.sh /start.sh
+CMD ["/start.sh"]

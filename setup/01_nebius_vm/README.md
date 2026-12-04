@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | Time | About 20 minutes, plus any wait for account approvals (see below) |
-| Cost | About $0.90/hour while the machine runs (a *preemptible* machine, about half the regular $1.80/hour), billed per second, plus about $21/month for the 300 GB disk until you delete it. Expect roughly $5 in total if you delete the machine right after the workshop. Check [nebius.com/prices](https://nebius.com/prices) for current rates. Stop the machine when you're not using it (see [Stop, start, delete](#stop-start-delete)). |
+| Cost | About $0.90/hour while the machine runs (a *preemptible* machine, about half the regular $1.80/hour), billed per second, plus about $21/month for the 300 GB disk until you delete it, plus the static public IP (we couldn't find its price published; check the price list). Expect roughly $5 in total if you delete the machine right after the workshop. Check [nebius.com/prices](https://nebius.com/prices) for current rates. Stop the machine when you're not using it (see [Stop, start, delete](#stop-start-delete)). |
 | You need | A laptop with a terminal and `ssh` (macOS, Linux, or Windows with WSL or PowerShell) |
 
 **Done when:** `ssh omts-sim` logs you in, and the GPU check in [step 7](#7-log-in-and-check-the-machine) shows an L40S.
@@ -20,16 +20,17 @@ Intrinsic Core runs only on x86-64 Linux, and its camera simulation and percepti
 | Preset | `1gpu-16vcpu-96gb` | 16 CPUs make the ~50-minute build in the next step faster; 96 GB RAM is above Intrinsic's 64 GB recommendation |
 | Boot disk | 300 GB, `ubuntu24.04-driverless` | Container images, model weights, and build cache need the space. The NVIDIA driver is installed in the next step by Intrinsic's own setup script. |
 | Username | `intrinsic_core_user` | Matches the paths in Intrinsic's own workshop docs |
+| Public IP | Static | Keeps the same address when the machine is stopped, so `ssh omts-sim` always reaches your machine. A regular (dynamic) IP is released after the machine has been stopped for an hour, and can be given to someone else's machine. Nebius deletes the IP along with the machine. |
 | Pricing | Preemptible | About half price. Nebius may stop the machine when it needs the capacity. Your disk and everything on it are kept; you start it again. See [If your machine gets preempted](#if-your-machine-gets-preempted). |
 
 ## Before you start: accounts
 
-Request these **today**. The Hugging Face access can take days to approve.
+Request these today. The Hugging Face access can take days to approve.
 
 | Account | Used for | Lead time |
 | --- | --- | --- |
 | [Nebius](https://console.nebius.com) with billing set up | The GPU machine (this step) | Minutes |
-| [Hugging Face](https://huggingface.co) **and access to [facebook/sam3](https://huggingface.co/facebook/sam3)** | The robot's perception model (step 03). Meta approves access requests by hand. | Can take days, so request it now |
+| [Hugging Face](https://huggingface.co) **and access to [facebook/sam3](https://huggingface.co/facebook/sam3)** | The robot's perception model (step 04). Meta approves access requests by hand. | Can take days, so request it now |
 
 ## 1. Install the Nebius CLI and log in
 
@@ -134,7 +135,7 @@ nebius compute instance create \
   --boot-disk-managed-disk-source-image-family-image-family ubuntu24.04-driverless \
   --boot-disk-attach-mode READ_WRITE \
   --cloud-init-user-data "$(cat cloud-init.yaml)" \
-  --network-interfaces "[{\"name\": \"eth0\", \"ip_address\": {}, \"public_ip_address\": {}, \"subnet_id\": \"$SUBNET_ID\"}]"
+  --network-interfaces "[{\"name\": \"eth0\", \"ip_address\": {}, \"public_ip_address\": {\"static\": true}, \"subnet_id\": \"$SUBNET_ID\"}]"
 ```
 
 It takes a minute or two. When it returns, the machine is running.
@@ -149,7 +150,7 @@ The three preemptible flags must be used together. Nebius rejects a preemptible 
 
 > **Want a machine that's never interrupted?** Replace those three lines with `--on-demand \`. It costs about twice as much (about $1.80/hour).
 
-> **Prefer the web console?** In the [Nebius console](https://console.nebius.com), go to Compute → Virtual machines → Create, and choose the settings from the [table above](#why-a-cloud-machine): platform, preset, preemptible pricing, a 300 GB network SSD boot disk from `ubuntu24.04-driverless`, and a public IP. Set the username to `intrinsic_core_user` and paste in the contents of `~/.ssh/omts_nebius.pub`. Then continue with step 6.
+> **Prefer the web console?** In the [Nebius console](https://console.nebius.com), go to Compute → Virtual machines → Create, and choose the settings from the [table above](#why-a-cloud-machine): platform, preset, preemptible pricing, a 300 GB network SSD boot disk from `ubuntu24.04-driverless`, and a static public IP. Set the username to `intrinsic_core_user` and paste in the contents of `~/.ssh/omts_nebius.pub`. Then continue with step 6.
 
 ## 6. Give the machine a short name
 
@@ -207,7 +208,7 @@ Mem:              94  ...
 8d:00.0 3D controller: NVIDIA Corporation AD102GL [L40S] (rev a1)
 ```
 
-`nvidia-smi` won't work yet. That's expected: the next step installs the GPU driver.
+`nvidia-smi` won't work yet. That's expected, because the next step installs the GPU driver.
 
 You're done. Type `exit` to log out.
 
@@ -223,13 +224,13 @@ Run these on your laptop, with the variables from [step 2](#2-set-your-variables
 
 > **Always stop the machine from your laptop**, using the command above or the console. Running `shutdown` or `halt` *on the machine* doesn't stop billing: Nebius treats it as a crash, reboots the machine, and keeps charging.
 
-Stopping and starting each take about 25 seconds. In our tests, the machine kept both its private and public IP across a stop and start, so your `omts-sim` shortcut keeps working. This matters because Intrinsic Core's cluster breaks if the machine's private IP changes.
+Stopping and starting each take about 25 seconds. The machine keeps its private IP, which Intrinsic Core's cluster needs, and its static public IP, so your `omts-sim` shortcut keeps working.
 
 To check that nothing is left after deleting: `nebius compute disk list --parent-id "$NEBIUS_PROJECT_ID"` should not list `omts-sim-boot`.
 
 ## If your machine gets preempted
 
-Nebius can stop a preemptible machine at any time, without warning. The signs: `ssh omts-sim` times out, or your session drops.
+Nebius can stop a preemptible machine at any time, without warning. You'll notice because `ssh omts-sim` times out, or your session drops.
 
 1. Check its state:
 
@@ -258,6 +259,6 @@ If Nebius has no L40S capacity free, `start` may fail. Wait a few minutes and re
 | `ssh: connect to host ... timed out` | The machine is stopped (maybe [preempted](#if-your-machine-gets-preempted)) or still booting. Start it, wait 30 seconds, and retry. |
 | `pricing model must be specified for a preemptible instance` or `only "fail" recovery policy is supported` | A preemptible flag is missing. Use all three from [step 5](#5-create-the-machine). |
 | `Permission denied (publickey)` | The key on the machine doesn't match `~/.ssh/omts_nebius`. Check that `cloud-init.yaml` contained your `.pub` key (step 5). |
-| The public IP changed after a restart | Look it up again ([step 6](#6-give-the-machine-a-short-name)) and update `HostName` in `~/.ssh/config`. |
+| `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!` | Your machine was created with a dynamic IP, which was released while it was stopped, and that address now belongs to a different machine. **Don't connect, and don't remove the warning.** Start your machine, make its IP static (`nebius compute instance update --id "$VM_ID" --network-interfaces "[{\"name\": \"eth0\", \"ip_address\": {}, \"public_ip_address\": {\"static\": true}, \"subnet_id\": \"$SUBNET_ID\"}]"`; it works while the machine runs), then look up the new IP ([step 6](#6-give-the-machine-a-short-name)) and update `HostName` in `~/.ssh/config`. |
 
 **Next:** [02 · Install Intrinsic Core](../02_intrinsic_core/README.md).

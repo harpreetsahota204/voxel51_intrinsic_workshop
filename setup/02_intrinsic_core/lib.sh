@@ -92,7 +92,7 @@ check_runtime() {
 }
 
 # Step 6: OMTS is deployed in simulation. The pose estimator is ignored here: it
-# keeps restarting until step 7 installs its model files.
+# keeps restarting until the perception step (04) installs its model files.
 check_omts() {
   inctl asset list --address="$GATEWAY" 2>/dev/null |
     grep -qx ai.intrinsic.gazebo_simulator &&

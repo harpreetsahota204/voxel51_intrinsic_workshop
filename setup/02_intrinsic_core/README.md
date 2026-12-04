@@ -72,7 +72,7 @@ It lists the six steps as `done` or `NOT done`, and changes nothing.
 
 ## If your machine was preempted or restarted
 
-Start it ([01](../01_nebius_vm/README.md#if-your-machine-gets-preempted)), log in, and run `./setup.sh` again. It waits up to 3 minutes for the cluster to come back, then skips what's done. If the build was cut off, it starts it again, and Bazel reuses everything it had already built.
+Start it ([01](../01_nebius_vm/README.md#if-your-machine-gets-preempted)), log in, and run `./setup.sh` again. It waits up to 3 minutes for the cluster to come back, then skips what's done. If the build was cut off, it starts it again, and Bazel reuses everything it had already built. Then restart the viewer from [03](../03_viewer/README.md).
 
 ## Troubleshooting
 
@@ -83,7 +83,7 @@ Each step's full log is in `~/omts_setup/logs/`.
 | Step 3 fails with `cp: cannot open '/etc/rancher/k3s/k3s.yaml' for reading: Permission denied` | You skipped a reconnect after step 1. `exit`, `ssh omts-sim`, rerun. |
 | Step 6 fails with `no space left on device` or `disk quota exceeded` | The boot disk is too small. Recreate the machine with the 300 GB disk from [01](../01_nebius_vm/README.md#5-create-the-machine). |
 | `simulation did not come up` | Rerun `./setup.sh`; it redeploys. If it happens again, run `kubectl get pods -n app-resources` and look for pods that aren't `Running`. |
-| `nvidia-pose-estimator-service` keeps restarting | Expected for now: its model files are installed in the next step. |
+| `nvidia-pose-estimator-service` keeps restarting | Expected for now: its model files are installed in step 04 (perception). |
 | Anything else | Read the step's log, or ask your agent to (see [`AGENTS.md`](../../AGENTS.md)). |
 
 ## How this differs from Intrinsic's guide
@@ -100,4 +100,4 @@ The script follows Intrinsic's [Getting Started guide](https://github.com/intrin
 | `libxml2.so.2` symlink | Skipped | Only needed on Ubuntu 26.04 |
 | Files in `/tmp` | Files in `~/tmp` | Avoids running out of space in `/tmp`, as Intrinsic's own troubleshooting guide recommends |
 
-**Next:** 03 · Perception *(coming next: the camera models and the text prompt the robot sees with)*.
+**Next:** [03 · Watch the robot](../03_viewer/README.md).
