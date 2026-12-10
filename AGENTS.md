@@ -2,6 +2,10 @@
 
 This repo gets a workshop attendee from nothing to a simulated robot workcell they can collect data from. It uses [Intrinsic Core](https://github.com/intrinsic-ai/intrinsic-core) and the [Open Machine Tending Solution (OMTS)](https://github.com/intrinsic-ai/intrinsic-omts), running on a Nebius GPU machine.
 
+## The workshop story
+
+The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. Only the setup in `setup/01`–`04` exists so far. Step 05 (the loop) has no scripts or README yet, so don't describe it as working.
+
 ## Layout
 
 | Folder | What it does | Runs on |

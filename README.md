@@ -6,7 +6,23 @@ The workcell is Intrinsic's [Open Machine Tending Solution (OMTS)](https://githu
 
 ![The simulated workcell in RViz](setup/03_viewer/rviz.png)
 
-## Before the workshop
+## What the workshop shows
+
+We take a part the OMTS workcell has never seen and run it through this loop:
+
+1. **Baseline.** Run the part zero-shot in OMTS with a CAD model and a text prompt, and record the cycles.
+2. **Curate.** Generate synthetic images of the part and use Voxel51 to choose what to train on.
+3. **Fine-tune and evaluate.** Fine-tune a model and evaluate it in Voxel51. Some of the models in the perception pipeline (e.g., SAM 3, FoundationPose) can be swapped out to try something else.
+4. **Deploy.** Run the fine-tuned model in OMTS as a ROS node, re-run the cycles, and compare against the baseline.
+5. **Live pick.** Pick the real part on the real cart.
+
+Intrinsic runs the workcell. Voxel51 is where you look at what the robot saw and did, choose the training data, and score the model.
+
+We run this live at the workshop, so you don't need to follow along. The setup below gets you the simulated workcell so you can try the loop at home afterward.
+
+This is the plan as of 2026-12-10. The part and the model we fine-tune are not chosen yet.
+
+## Set up the simulated workcell
 
 Do these in order. Each step's README has every command, a time and cost estimate, and a "done when" check.
 
@@ -16,7 +32,7 @@ Do these in order. Each step's README has every command, a time and cost estimat
 | [02 · Install Intrinsic Core](setup/02_intrinsic_core/README.md) | Intrinsic Core and OMTS running in simulation | 1 h 10 min, mostly an unattended build |
 | [03 · Watch the robot](setup/03_viewer/README.md) | The workcell in your browser | 2 min |
 | [04 · Perception](setup/04_perception/README.md) | The robot finds the block and runs its whole job: pick, load the CNC machine, return | 15 min |
-| 05 · Voxel51 | *To be decided* | |
+| 05 · The loop | Record cycles, curate, fine-tune, evaluate, and redeploy. *Not written yet* | |
 
 **Cost:** about $0.90/hour while the machine runs, and roughly $5 in total if you delete it after the workshop. Stop it when you're not using it ([how](setup/01_nebius_vm/README.md#stop-start-delete)).
 
