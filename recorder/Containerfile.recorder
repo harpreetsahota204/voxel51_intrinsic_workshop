@@ -1,0 +1,10 @@
+# The odograph ROS bridge image plus what our publishers need:
+# - camera_publisher.py: gRPC + protobuf to call Intrinsic's camera, Pillow for JPEG.
+# - perception_publisher.py: vision_msgs for Detection2DArray, SciPy for rotations.
+# Ubuntu's protobuf 3.21 matches the code gen_protos.sh writes.
+FROM localhost/odograph-ros-bridge:lyrical-ec3efa7
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      python3-grpcio python3-protobuf python3-googleapis-common-protos python3-pil \
+      python3-scipy ros-lyrical-vision-msgs \
+ && rm -rf /var/lib/apt/lists/*

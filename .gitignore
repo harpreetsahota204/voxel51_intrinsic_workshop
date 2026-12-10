@@ -2,3 +2,16 @@
 .env
 .env.*
 !.env.example
+
+# Internal working notes: never commit
+HANDOFF.md
+PROGRESS_*.md
+CLAUDE.local.md
+recorder/AGENTS.md
+recorder/CLAUDE.md
+
+# Generated or machine-specific files
+__pycache__/
+.ruff_cache/
+recorder/intrinsic_proto/
+recorder/backup/

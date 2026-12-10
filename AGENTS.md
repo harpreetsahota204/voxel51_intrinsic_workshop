@@ -14,8 +14,12 @@ The README's [What the workshop shows](README.md#what-the-workshop-shows) sectio
 | `setup/02_intrinsic_core/` | Install Intrinsic Core, build OMTS, start it in simulation (`setup.sh`, `status.sh`) | The Nebius machine |
 | `setup/03_viewer/` | RViz in the user's browser, to watch the simulated robot (`viewer.sh`) | The Nebius machine; the browser on the laptop |
 | `setup/04_perception/` | Install the perception models and register the block, so the robot can run its full cycle (`perception.sh`) | The Nebius machine |
+| `recorder/` | Records the running sim into MCAP files Voxel51 can play, live and after the fact | The machine running the sim |
+| `synthetic_data/`, `training/`, `voxel51/` | Empty so far: the workshop loop's code goes here | |
 
-Do them in order. Each folder's `README.md` is written for humans and has every command.
+Do the `setup/` folders in order. Each folder's `README.md` is written for humans and has every command.
+
+Changes to OMTS itself (a new part, a new cell config, a different perception model) go in our fork, [`harpreetsahota204/intrinsic-omts`](https://github.com/harpreetsahota204/intrinsic-omts), not in this repo.
 
 ## Setting up
 
