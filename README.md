@@ -18,7 +18,7 @@ We take a part the OMTS workcell has never seen and run it through this loop:
 
 Intrinsic runs the workcell. Voxel51 is where you look at what the robot saw and did, choose the training data, and score the model.
 
-We run this live at the workshop, so you don't need to follow along. The setup below gets you the simulated workcell so you can try the loop at home afterward.
+At the workshop we show the results of steps 1 to 4, which we run beforehand, and do step 5 live on the cart. You don't need to follow along. The setup below gets you the simulated workcell so you can try the loop at home afterward.
 
 This is the plan as of 2026-12-10. The part and the model we fine-tune are not chosen yet.
 
