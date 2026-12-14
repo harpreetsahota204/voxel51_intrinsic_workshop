@@ -61,3 +61,58 @@ What it writes to `parts/<name>/`:
 Exit codes: `0` if the part can be gripped in at least one resting pose, `1` if not, `2` if the mesh breaks a rule or the command is wrong.
 
 The check doesn't test whether the arm can reach the grip without hitting the table. That happens in the simulated workcell.
+
+## 2. Put the part in the simulated workcell
+
+`make_omts_part.py` writes a checked part into OMTS, so the robot can pick it in simulation. It needs our fork of OMTS, which adds a `workshop_part` slot to the workcell. (Not yet installed by `setup/02_intrinsic_core`; for now, clone [`harpreetsahota204/intrinsic-omts`](https://github.com/harpreetsahota204/intrinsic-omts), branch `workshop`.)
+
+```bash
+uv run make_omts_part.py parts/ipd_obj_000004 --omts path/to/intrinsic-omts
+```
+
+It writes two things into the OMTS checkout, always under the name `workshop_part`, so swapping parts never changes OMTS's build files:
+
+| Path in OMTS | Contents |
+| --- | --- |
+| `models/workshop_part/` | The mesh (GLB), its description (SDF) and its manifest |
+| `configs/omts_objects/workshop_part.updates.pbtxt` | Where the part starts on the infeed table, in the most likely resting pose with a grip (`--pose N` picks another), and where the robot sets it down mid-cycle |
+
+The workshop cell skips the CNC machine: a new part may not fit its vise. The cycle picks the part, sets it down on the table, picks it again, and returns it to the infeed, where OMTS moves it to a new random spot for the next cycle.
+
+Then rebuild and deploy, reinstall the perception models, and register the part with a text prompt that describes it. From the OMTS checkout (about a minute once OMTS has been built once):
+
+```bash
+bazel run -c opt //:omts_solution --//:workpiece=workshop_part -- \
+  --address=localhost:17080 --operation_mode=sim --validation_policy=recoverable
+
+# The perception models must be reinstalled after every deploy:
+D=bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator
+for m in foundationpose foundationstereo sam3; do
+  inctl asset install --address=localhost:17080 "$D/${m}_model_data_asset.bundle.tar"
+done
+
+# Register the part. Every part uses the same ID, and registering over an
+# installed ID keeps the old one, so remove it first:
+inctl asset uninstall --address=localhost:17080 ai.intrinsic.workshop_part_estimator_text || true
+bazel run -c opt @intrinsic-core//intrinsic_perception/intrinsic/perception/service/tools:register_using_ioc_train_service -- \
+  --address=localhost:17080 \
+  --scene_object_id=ai.intrinsic.workshop_part \
+  --pose_estimator_id=ai.intrinsic.workshop_part_estimator_text \
+  --confidence_threshold=0.5 --visibility_threshold=0.5 \
+  --text_prompt="metal bracket"
+
+# Recreate the pose estimator so it loads the models and the new registration
+# (it caches the prompt per ID). It takes a few minutes to be ready the first time.
+inctl service delete --address=localhost:17080 nvidia_pose_estimator_service
+inctl service add --address=localhost:17080 ai.intrinsic.nvidia_pose_estimator_service
+```
+
+Run one cycle. This is the zero-shot baseline: the robot has only the CAD model and the text prompt.
+
+```bash
+inctl world reset --address=localhost:17080
+bazel run -c opt //src:omts_app -- --address=localhost:17080 \
+  --config=configs/omts_objects/app_config.yaml --num_cycles=1
+```
+
+It ends with `Execution successful` when every step of the cycle ran without an error. The simulated gripper doesn't model friction, so a pick that reaches the part counts as held.
