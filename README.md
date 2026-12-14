@@ -16,6 +16,8 @@ We take a part the OMTS workcell has never seen and run it through this loop:
 4. **Deploy.** Run the fine-tuned model in OMTS as a ROS node, re-run the cycles, and compare against the baseline.
 5. **Live pick.** Pick the real part on the real cart.
 
+[`LOOP.md`](LOOP.md) walks through each step in detail: what the CAD model is used for, how cycles are recorded, and where the data in Voxel51 comes from.
+
 Intrinsic runs the workcell. Voxel51 is where you look at what the robot saw and did, choose the training data, and score the model.
 
 At the workshop we show the results of steps 1 to 4, which we run beforehand, and do step 5 live on the cart. You don't need to follow along. The setup below gets you the simulated workcell so you can try the loop at home afterward.

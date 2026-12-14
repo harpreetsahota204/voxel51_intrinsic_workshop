@@ -1,0 +1,68 @@
+# The workshop loop, step by step
+
+This expands the five steps in the README's [What the workshop shows](README.md#what-the-workshop-shows). It is a plan: each step says whether it is built yet.
+
+At the workshop we show the results of steps 1 to 4, which we run beforehand, and run step 5 live on the cart.
+
+| Step | Status |
+| --- | --- |
+| 1. Baseline | Planned. Recording cycles into Voxel51 works today for the stock block |
+| 2. Curate | Planned |
+| 3. Fine-tune and evaluate | Planned |
+| 4. Deploy | Planned |
+| 5. Live pick | Planned |
+
+## The part
+
+Until Intrinsic's widget is ready, we use a stand-in: an industrial part from the [Industrial Plenoptic Dataset (IPD)](https://huggingface.co/datasets/bop-benchmark/ipd), part of the [BOP benchmark](https://bop.felk.cvut.cz/) for 6D pose estimation. IPD is licensed CC BY 4.0. It ships each part as a CAD model, plus real photos and synthetic images labeled with the part's exact pose, so we also get a real-world test set.
+
+The robot's gripper (a Robotiq Hand-E) and OMTS's mesh grasp planner limit which parts work. The mesh must be closed and have at most 10,000 triangles, and the part needs two opposite sides between 10 and 60 mm apart for the jaws to close on.
+
+The CAD model is used in two places:
+
+- **In the simulated workcell.** The mesh, its description file (SDF) and a placement in the cell go into our fork of OMTS. The pose estimator is registered with the mesh and a text prompt naming the part. The workcell is then rebuilt and redeployed.
+- **In a renderer.** The same mesh is drawn thousands of times to make synthetic training images (step 2).
+
+## 1. Baseline
+
+Run the new part with no training: the pose estimator gets only the CAD model and a text prompt. SAM 3 finds the part in the camera image, and FoundationPose fits the mesh to get its position and rotation.
+
+One command records each cycle as an MCAP file, saves whether the pick worked, and adds the recording to a Voxel51 dataset. It loops for 100 cycles and resets the simulated world after a failed cycle.
+
+Nobody moves the part by hand. After each cycle OMTS puts it back at a random spot within 10 cm and turned up to 40 degrees, so every cycle starts from a new pose.
+
+The recordings give the baseline scores:
+
+- how often the pick worked
+- how far the robot's pose estimate was from where the simulator really placed the part
+
+## 2. Curate
+
+Training images come from a renderer, not from the robot's camera. The camera takes one photo per cycle, always of the same table, under the same light, from the same angle. A model trained on those would learn that one scene. The camera photos are still useful as a test set, because they show exactly what the robot sees and the simulator knows the true pose.
+
+The renderer ([BlenderProc](https://github.com/DLR-RM/BlenderProc)) places the part in many scenes, varying its pose, the lighting, the materials, the background and the objects around it. It knows where every pixel came from, so it writes the box, the mask and the 6D pose for every image. The renders use the same resolution and lens as the workcell's camera.
+
+In Voxel51 we look through the renders, find gaps (for example, no images in dim light, or none that look like the cases where the baseline failed), and choose the subset to train on.
+
+## 3. Fine-tune and evaluate
+
+Train a model on the chosen renders, then score it in Voxel51 on images it has not seen. Which model is still open; the one we choose decides which labels the renders need. One option is a small detector that replaces SAM 3's job of finding the part, with FoundationPose still estimating the pose. That needs boxes and masks only.
+
+## 4. Deploy
+
+Run the fine-tuned model in OMTS as a ROS node, record the same 100 cycles again, and compare pick success and pose error against the baseline.
+
+## 5. Live pick
+
+Pick the real part on the real cart. There is no simulator there to give the true pose, so we judge by whether the pick works.
+
+## Where the data in Voxel51 comes from
+
+| Source | How it's made | How many | Labels | Used for |
+| --- | --- | --- | --- | --- |
+| Synthetic renders | BlenderProc | Thousands | Written by the renderer | The training pool you curate |
+| Cycle recordings | The recording script | 100 per run | The simulator's truth next to the robot's estimate | Before and after scores |
+| Pick photos | Extracted from the recordings | One per cycle | The simulator's truth | Test set from the robot's own view |
+| Real photos | IPD's real images, or photos of the printed part | 20 or more | Labeled or checked in Voxel51 | Real-world test |
+
+Most labeling work is checking and fixing labels the renderer or simulator produced. Only real photos need labels drawn from scratch.
