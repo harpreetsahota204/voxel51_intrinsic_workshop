@@ -29,7 +29,7 @@ Run the new part with no training: the pose estimator gets only the CAD model an
 
 One command records each cycle as an MCAP file, saves whether the pick worked, and adds the recording to a Voxel51 dataset. It loops for 100 cycles and resets the simulated world after a failed cycle.
 
-Nobody moves the part by hand. After each cycle OMTS puts it back at a random spot within 10 cm and turned up to 40 degrees, so every cycle starts from a new pose.
+Nobody moves the part by hand. After each cycle OMTS puts it back at a random spot up to 5 cm from the center in each direction, turned up to 20 degrees either way, so every cycle starts from a new pose.
 
 The recordings give the baseline scores:
 
