@@ -15,3 +15,7 @@ __pycache__/
 .ruff_cache/
 recorder/intrinsic_proto/
 recorder/backup/
+
+# Synthetic data outputs (regenerate with the scripts)
+synthetic_data/parts/
+synthetic_data/downloads/
