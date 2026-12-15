@@ -12,6 +12,8 @@
 
 > **Using a coding agent?** Point it at [`AGENTS.md`](../../AGENTS.md). It explains how to drive these scripts.
 
+> **For the workshop loop:** this step installs Intrinsic's OMTS release `20261102.0`, which runs the stock workcell. The loop's tools need our fork of OMTS, which this script doesn't install yet. After step 04, follow [`synthetic_data/README.md`](../../synthetic_data/README.md#2-put-the-part-in-the-simulated-workcell) to clone and deploy it.
+
 ## What gets installed
 
 | Step | Installs | Time |

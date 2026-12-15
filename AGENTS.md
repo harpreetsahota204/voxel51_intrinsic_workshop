@@ -4,7 +4,9 @@ This repo gets a workshop attendee from nothing to a simulated robot workcell th
 
 ## The workshop story
 
-The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. The setup in `setup/01`–`04` works, and so do the three tools in `synthetic_data/` (part check, sim part, renderer) and `recorder/record_cycle.sh` (records N cycles with their outcomes). The rest of the loop (curating, training, deploying) isn't built yet, so don't describe it as working.
+The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. The setup in `setup/01`–`04` works, and so do the three tools in `synthetic_data/` (part check, sim part, renderer) and `recorder/record_cycle.sh` (records N cycles with their outcomes). The rest of the loop (curating in Voxel51, the fine-tuning notebook, deploying, `setup/05`) isn't built yet, so don't describe it as working. [`LOOP.md`](LOOP.md) has each step's status and the decided plan (fine-tune RF-DETR-Seg Nano to find the part in place of SAM 3; FoundationPose stays zero-shot).
+
+`setup/02_intrinsic_core` installs Intrinsic's OMTS release `20261102.0`. `make_omts_part.py` and `record_cycle.sh` need our OMTS fork instead, cloned, built and deployed by hand as in [`synthetic_data/README.md`](synthetic_data/README.md#2-put-the-part-in-the-simulated-workcell). Don't point them at `~/intrinsic-omts`, the release checkout: it has no `workshop_part` slot.
 
 ## Layout
 

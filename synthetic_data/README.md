@@ -65,10 +65,11 @@ The check doesn't test whether the arm can reach the grip without hitting the ta
 
 ## 2. Put the part in the simulated workcell
 
-`make_omts_part.py` writes a checked part into OMTS, so the robot can pick it in simulation. It needs our fork of OMTS, which adds a `workshop_part` slot to the workcell. (Not yet installed by `setup/02_intrinsic_core`; for now, clone [`harpreetsahota204/intrinsic-omts`](https://github.com/harpreetsahota204/intrinsic-omts), branch `workshop`.)
+`make_omts_part.py` writes a checked part into OMTS, so the robot can pick it in simulation. It needs our fork of OMTS, which adds a `workshop_part` slot to the workcell. Intrinsic's OMTS, which `setup/02_intrinsic_core` installs in `~/intrinsic-omts`, has no such slot, and the setup doesn't install the fork yet. So run this section on the machine with the simulation (after setup step 04), and clone the fork next to Intrinsic's copy:
 
 ```bash
-uv run make_omts_part.py parts/ipd_obj_000004 --omts path/to/intrinsic-omts
+git clone -b workshop https://github.com/harpreetsahota204/intrinsic-omts.git ~/intrinsic-omts-fork
+uv run make_omts_part.py parts/ipd_obj_000004 --omts ~/intrinsic-omts-fork
 ```
 
 It writes two things into the OMTS checkout, always under the name `workshop_part`, so swapping parts never changes OMTS's build files:
@@ -80,11 +81,17 @@ It writes two things into the OMTS checkout, always under the name `workshop_par
 
 The workshop cell skips the CNC machine: a new part may not fit its vise. The cycle picks the part, sets it down on the table, picks it again, and returns it to the infeed, where OMTS moves it to a new random spot for the next cycle.
 
-Then rebuild and deploy, reinstall the perception models, and register the part with a text prompt that describes it. From the OMTS checkout (about a minute once OMTS has been built once):
+Then rebuild and deploy, reinstall the perception models, and register the part with a text prompt that describes it. Run these from the fork's checkout (`cd ~/intrinsic-omts-fork`). The first build of a fresh clone is a full OMTS build, 40 to 60 minutes; after that, a rebuild for a new part takes about a minute.
 
 ```bash
 bazel run -c opt //:omts_solution --//:workpiece=workshop_part -- \
   --address=localhost:17080 --operation_mode=sim --validation_policy=recoverable
+
+# Once per clone: build the three model bundles. Setup
+# step 04 already exported the SAM 3 weights to this folder.
+P=@intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator
+bazel build --repo_env=NVIDIA_POSE_ESTIMATOR_MODELS_DIR="$HOME/.cache/intrinsic/nvidia_pose_estimator_models" \
+  "$P:foundationpose_model_data_asset" "$P:foundationstereo_model_data_asset" "$P:sam3_model_data_asset"
 
 # The perception models must be reinstalled after every deploy:
 D=bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator

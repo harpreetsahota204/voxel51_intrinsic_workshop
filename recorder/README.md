@@ -20,9 +20,9 @@ pose estimator ─▶ sync_perception_dumps.sh ─▶ perception_publisher.py �
 
 ## Prerequisites
 
-- The OMTS simulation running, with your part deployed (see [`synthetic_data/README.md`](../synthetic_data/README.md#2-put-the-part-in-the-simulated-workcell)), and the OMTS checkout you deployed from.
+- The OMTS simulation running, with your part deployed from our OMTS fork, and that fork's checkout. `setup/02_intrinsic_core` doesn't install the fork yet; [`synthetic_data/README.md`](../synthetic_data/README.md#2-put-the-part-in-the-simulated-workcell) shows how.
 - `podman`, [`uv`](https://docs.astral.sh/uv/getting-started/installation/), `inctl`, `kubectl` and `bazel` on the machine running the simulation.
-- odograph's ROS bridge image, built from odograph's `ros/Dockerfile` and tagged `localhost/odograph-ros-bridge:lyrical-ec3efa7`.
+- odograph's ROS bridge image for ROS 2 Lyrical, built with [odograph](https://github.com/voxel51/odograph)'s `ros/Dockerfile` at commit `ec3efa7` (on `main`) and tagged `localhost/odograph-ros-bridge:lyrical-ec3efa7`. The [bridge guide](https://github.com/voxel51/odograph/blob/main/docs/ros.md) covers the build.
 - For the Voxel51 step: a Python environment with the FiftyOne Enterprise SDK (multimodal support), configured to reach your deployment.
 
 ## Start the publishers (once per boot)
@@ -33,7 +33,9 @@ From this folder. The ROS settings point every container at the simulator's ROS 
 export RECORDINGS_DIR=$HOME/recordings
 mkdir -p "$RECORDINGS_DIR/perception"
 
-./gen_protos.sh            # Python code for Intrinsic's camera and config protos; needs an intrinsic-core checkout (INTRINSIC_CORE)
+# Python code for Intrinsic's camera and config protos, from the intrinsic-core
+# checkout that setup/02_intrinsic_core made
+INTRINSIC_CORE=~/intrinsic-core ./gen_protos.sh
 podman build -t localhost/omts-recorder:latest -f Containerfile.recorder .
 
 ROS_ENV=(--network host -e RMW_IMPLEMENTATION=rmw_zenoh_cpp
@@ -58,12 +60,12 @@ The debug dump changes the pose estimator's settings in the cluster. `pose_debug
 
 ```bash
 export RECORDINGS_DIR=$HOME/recordings   # the folder sync_perception_dumps.sh writes perception/ into
-./record_cycle.sh -n 100 --omts path/to/intrinsic-omts --name baseline
+./record_cycle.sh -n 100 --omts ~/intrinsic-omts-fork --name baseline
 ```
 
 For each cycle it:
 
-1. starts a recorder for this episode (a second odograph bridge on port 8766, so a live viewer on 8765 keeps running),
+1. starts a recorder for this episode (its own odograph bridge on port 8766, so a live bridge on the default port 8765, if you run one, keeps running),
 2. runs one OMTS cycle (`bazel run //src:omts_app -- --num_cycles=1`, about 90 s for a successful one),
 3. keeps recording 5 s more, then stops the recorder, which closes the MCAP,
 4. writes `outcome.json`,
@@ -75,7 +77,7 @@ It prints one line per cycle and a count of successes at the end. Options:
 | Option | Default | What it does |
 | --- | --- | --- |
 | `-n N` | required | Cycles to record |
-| `--omts DIR` | required | The OMTS checkout the simulation was deployed from |
+| `--omts DIR` | required | The OMTS checkout the simulation was deployed from (our fork) |
 | `--name PREFIX` | `cycles_<UTC time>` | Episodes are named `PREFIX_001`, `PREFIX_002`, ... |
 | `--recordings DIR` | `$RECORDINGS_DIR`, else `~/recordings` | Reads `DIR/perception/`, writes `DIR/episodes/` |
 | `--config PATH` | `configs/omts_objects/app_config.yaml` | OMTS app config, relative to `--omts` |

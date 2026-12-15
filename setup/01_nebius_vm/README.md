@@ -17,7 +17,7 @@ Intrinsic Core runs only on x86-64 Linux, and its camera simulation and percepti
 | Setting | Value | Why |
 | --- | --- | --- |
 | Platform | `gpu-l40s-d` | L40S GPU, which can render the simulated cameras and run the perception models |
-| Preset | `1gpu-16vcpu-96gb` | 16 CPUs make the ~50-minute build in the next step faster; 96 GB RAM is above Intrinsic's 64 GB recommendation |
+| Preset | `1gpu-16vcpu-96gb` | 16 CPUs make the ~57-minute build in the next step faster; 96 GB RAM is above Intrinsic's 64 GB recommendation |
 | Boot disk | 300 GB, `ubuntu24.04-driverless` | Container images, model weights, and build cache need the space. The NVIDIA driver is installed in the next step by Intrinsic's own setup script. |
 | Username | `intrinsic_core_user` | Matches the paths in Intrinsic's own workshop docs |
 | Public IP | Static | Keeps the same address when the machine is stopped, so `ssh omts-sim` always reaches your machine. A regular (dynamic) IP is released after the machine has been stopped for an hour, and can be given to someone else's machine. Nebius deletes the IP along with the machine. |

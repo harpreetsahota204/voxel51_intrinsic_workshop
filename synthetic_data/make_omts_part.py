@@ -9,7 +9,7 @@
 
 Second step for a new part, after `check_part.py`:
 
-    uv run make_omts_part.py parts/<name> --omts ~/intrinsic-omts
+    uv run make_omts_part.py parts/<name> --omts ~/intrinsic-omts-fork
 
 OMTS knows a part through a "scene object" (mesh, description, manifest) and
 an object-world update that places it in the cell. This script writes both

@@ -12,7 +12,7 @@ We take a part the OMTS workcell has never seen and run it through this loop:
 
 1. **Baseline.** Run the part zero-shot in OMTS with a CAD model and a text prompt, and record the cycles.
 2. **Curate.** Generate synthetic images of the part and use Voxel51 to choose what to train on.
-3. **Fine-tune and evaluate.** Fine-tune a model and evaluate it in Voxel51. Some of the models in the perception pipeline (e.g., SAM 3, FoundationPose) can be swapped out to try something else.
+3. **Fine-tune and evaluate.** Fine-tune a small model that finds the part in the camera image, taking over that job from SAM 3, and score it in Voxel51 on the robot's own pick photos. FoundationPose still works out the part's pose, with no training.
 4. **Deploy.** Run the fine-tuned model in OMTS as a ROS node, re-run the cycles, and compare against the baseline.
 5. **Live pick.** Pick the real part on the real cart.
 
@@ -26,11 +26,11 @@ The workshop is 90 minutes, a guided demo of the full Intrinsic stack. We run st
 
 You don't run the simulator on the day; setting it up takes too long for a 90-minute session. Your hands-on part is step 2: curate the training data in Voxel51 (sign-up is free), or pull the same dataset from Hugging Face.
 
-We also plan a challenge, if it fits in the time. You fine-tune a model on your curated set in a notebook we provide and push it to Hugging Face. We score every submission on the same held-out images, and the top model runs on the live cart.
+We also plan a challenge, if it fits in the time. You fine-tune a model on your curated set in a notebook we provide and push it to Hugging Face. We score every submission on the same held-out pick photos, and the top model runs on the live cart.
 
 Afterward, this repo, a blog post and the recording let you run the whole loop yourself. The setup below gets you the simulated workcell.
 
-This is the plan as of 2026-12-15. The part comes from Intrinsic and isn't final yet, and the model we fine-tune isn't chosen yet.
+This is the plan as of 2026-12-15. The part comes from Intrinsic and isn't final yet; until it is, we use a stand-in, an industrial bracket from the IPD dataset (`obj_000004`). The model we fine-tune is [RF-DETR-Seg](https://github.com/roboflow/rf-detr) Nano.
 
 ## Set up the simulated workcell
 
@@ -43,6 +43,8 @@ Do these in order. Each step's README has every command, a time and cost estimat
 | [03 · Watch the robot](setup/03_viewer/README.md) | The workcell in your browser | 2 min |
 | [04 · Perception](setup/04_perception/README.md) | The robot finds the block and runs its whole job: pick, load the CNC machine, return | 15 min |
 | 05 · The loop | Record cycles, curate, fine-tune, evaluate, and redeploy. *Partly built*: the tools that exist so far are in [`synthetic_data/`](synthetic_data/README.md) (check a part, put it in the sim, render training images) and [`recorder/`](recorder/README.md) (record cycles with outcomes). [`LOOP.md`](LOOP.md) has the status of each step | |
+
+**Known gap:** step 02 installs Intrinsic's OMTS release `20261102.0`. The loop tools in step 05 need [our fork of OMTS](https://github.com/harpreetsahota204/intrinsic-omts) (branch `workshop`), which adds a slot for a new part. Step 02 doesn't install the fork yet: you clone, build and deploy it yourself, as [`synthetic_data/README.md`](synthetic_data/README.md#2-put-the-part-in-the-simulated-workcell) shows.
 
 **Cost:** about $0.90/hour while the machine runs, and roughly $5 in total if you delete it after the workshop. Stop it when you're not using it ([how](setup/01_nebius_vm/README.md#stop-start-delete)).
 

@@ -83,4 +83,4 @@ Run `./perception.sh` again. The models and the registration survive a restart; 
 | FoundationStereo target `intrinsic_perception/intrinsic_perception/...` | `intrinsic_perception/intrinsic/perception/...` | Typo in the release README, fixed upstream later. |
 | `pip` and `python3 -m venv` | `uv` | uv needs no extra Ubuntu packages, and Intrinsic's export script uses it when it finds it. |
 
-**Next:** the Voxel51 part *(to be decided)*.
+**Next:** the workshop loop. [`LOOP.md`](../../LOOP.md) has the status of each step. The tools built so far are in [`synthetic_data/`](../../synthetic_data/README.md) (check a part, put it in the sim, render training images) and [`recorder/`](../../recorder/README.md) (record cycles with their outcomes). Putting a part in the sim and recording cycles need our fork of OMTS, which [`synthetic_data/README.md`](../../synthetic_data/README.md#2-put-the-part-in-the-simulated-workcell) shows how to deploy.
