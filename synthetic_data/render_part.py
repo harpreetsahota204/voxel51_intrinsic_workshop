@@ -8,11 +8,12 @@ import blenderproc as bproc  # noqa: I001 (must be the first import: `blenderpro
 #     blenderproc run render_part.py parts/<name> --out renders/<name> --num-images 1000
 #
 # Reads the part's mesh and resting poses from the folder check_part.py wrote,
-# then for each scene: puts the part on a textured table in one of its resting
-# poses, drops random clutter around it with physics, randomizes the part's
-# material, the lights and the camera, and renders a few views. The camera
-# copies the OMTS wrist camera (1280x800, ~94 degrees wide, 50 to 70 cm away,
-# looking down 35 to 50 degrees from vertical), jittered.
+# then for each scene: puts the part on a table (plain dark grey like a
+# workcell's, or textured) in one of its resting poses, drops random clutter
+# around it with physics, randomizes the part's material, the lights and the
+# camera, and renders a few views. The camera copies the OMTS wrist camera
+# (1280x800, ~94 degrees wide, 50 to 70 cm away, looking down 30 to 45 degrees
+# from vertical), jittered.
 #
 # Writes a BOP dataset (RGB, depth, masks, 6D poses, visibility, boxes) plus
 # one COCO file whose boxes are the visible box, and image_settings.json: the
@@ -41,9 +42,11 @@ FX, FY, CX, CY = 597.0, 593.0, 640.0, 400.0
 FOCAL_JITTER = 0.10
 
 # Camera placement, from the robot's pick view in the sim (the part is 55 to
-# 65 cm away, 37 to 47 degrees off vertical), widened by a few cm and degrees.
+# 65 cm away; the camera's axis is 38.5 degrees off vertical). Distance is
+# widened by a few cm; tilt is centred on the sim's axis, +-7.5 degrees. At
+# 35 to 50 degrees, half the images were over 10% wall.
 CAM_DISTANCE_M = (0.50, 0.70)
-CAM_TILT_DEG = (35.0, 50.0)
+CAM_TILT_DEG = (30.0, 45.0)
 # The camera aims at a point up to this far from the part, so the part isn't
 # always in the image centre (in the sim it sits ~15 degrees off the axis).
 AIM_OFFSET_M = 0.15
@@ -62,6 +65,15 @@ BOP_WORKERS = 2
 # see the table's edge and empty space.
 ROOM_HALF_M = 1.5
 WALL_HEIGHT_M = 2.0
+# Half the non-sim tables are plain near-black to mid grey, like a workcell's
+# table top (the sim's is near-black); the other half get a texture, so the
+# model can't learn "dark grey means table".
+TABLE_PLAIN_PROBABILITY = 0.5
+# Linear base colour, log-uniform so darker tables are more common: 0.003 is
+# near-black, 0.15 mid grey (about 108 of 255 on screen).
+TABLE_GREY = (0.003, 0.15)
+TABLE_TINT = 0.1  # at most this share of a random colour mixed into the grey
+TABLE_ROUGHNESS = (0.3, 0.8)  # satin to matte
 # One texture image per metre: about the scale of real planks and sheets.
 TEXTURE_TILE_M = 1.0
 PART_RANGE_M = 0.2  # the part lands anywhere in this square around the room centre
@@ -111,8 +123,10 @@ PART_SATURATION = (0.1, 0.4)
 
 # Below this share visible (hidden by clutter or cut off by the image edge),
 # the label says "part here" over pixels that barely show it. Such views are
-# dropped. BOP's own COCO export ignores instances below 0.1; 0.3 is stricter.
-MIN_VISIB = 0.3
+# dropped. 0.1 is BOP's own cut-off for its COCO export: it keeps mostly-hidden
+# hard cases in the pool, and `visib_fract` in image_settings.json lets
+# whoever curates the pool decide which to throw out.
+MIN_VISIB = 0.1
 
 PART_OBJ_ID = 1  # BOP object id of the part; clutter is not labeled
 
@@ -153,7 +167,7 @@ def parse_args() -> argparse.Namespace:
         "--min-visib",
         type=float,
         default=MIN_VISIB,
-        help=f"drop views where less than this share of the part is visible (default: {MIN_VISIB})",
+        help=f"drop views where less than this share of the part is visible; mostly-hidden views above it stay in the pool to curate (default: {MIN_VISIB})",
     )
     args = parser.parse_args()
     if (
@@ -374,6 +388,41 @@ def style_part(part: bproc.types.MeshObject, sim_look: bool) -> dict:
         "part_roughness": round(float(roughness), 3),
         "part_metallic": round(float(metallic), 3),
     }
+
+
+def style_table(
+    plain: bproc.types.Material,
+    textures: list[bproc.types.Material],
+    sim_look: bool,
+) -> tuple[bproc.types.Material, dict]:
+    """Picks the table's surface: a plain grey or one of the textures.
+
+    Args:
+        plain: the plain table material, recoloured here when picked
+        textures: the ambientCG textures
+        sim_look: use the sim's near-black table instead
+
+    Returns:
+        the table's material, and its settings for `image_settings.json`
+    """
+    if sim_look:
+        # The sim's table: RGB 3 (0.001 in linear terms), near-black.
+        colour, roughness = [0.001] * 3, 0.5
+    elif np.random.rand() < TABLE_PLAIN_PROBABILITY:
+        tint = np.random.uniform(0, 1, 3)
+        saturation = np.random.uniform(0, TABLE_TINT)
+        colour = (
+            log_uniform(*TABLE_GREY)
+            * ((1 - saturation) + saturation * tint / tint.max())
+        ).tolist()
+        roughness = np.random.uniform(*TABLE_ROUGHNESS)
+    else:
+        texture = random.choice(textures)
+        # Texture materials carry the ambientCG asset name, e.g. Wood049.
+        return texture, {"table_texture": texture.get_name(), "table_colour_rgb": None}
+    plain.set_principled_shader_value("Base Color", [*colour, 1.0])
+    plain.set_principled_shader_value("Roughness", roughness)
+    return plain, {"table_texture": None, "table_colour_rgb": base_colour(plain)}
 
 
 def place_part(
@@ -796,10 +845,8 @@ def main() -> int:
             f"No textures found in {args.textures}: run ./download_textures.sh first."
         )
         return 2
-    sim_table = bproc.material.create("sim_table")
-    # The sim's table: RGB 3 (0.001 in linear terms), near-black.
-    sim_table.set_principled_shader_value("Base Color", [0.001, 0.001, 0.001, 1.0])
-    sim_table.set_principled_shader_value("Roughness", 0.5)
+    # One plain table material, recoloured per scene by style_table().
+    plain_table = bproc.material.create("plain_table")
     sim_wall = bproc.material.create("sim_wall")
     sim_wall.set_principled_shader_value("Base Color", [0.2, 0.2, 0.2, 1.0])
     templates = load_clutter_meshes(args.clutter, Path(report["source"]).stem)
@@ -826,7 +873,7 @@ def main() -> int:
 
         part_centre, resting_pose = place_part(part, report["resting_poses"])
         part_settings = style_part(part, sim_look)
-        table_material = sim_table if sim_look else random.choice(textures)
+        table_material, table_settings = style_table(plain_table, textures, sim_look)
         table.replace_materials(table_material)
         wall_material = (
             sim_wall
@@ -864,8 +911,7 @@ def main() -> int:
             "sim_look": bool(sim_look),
             "part_resting_pose": resting_pose,
             **part_settings,
-            # Texture materials carry the ambientCG asset name, e.g. Wood049.
-            "table_texture": table_material.get_name(),
+            **table_settings,
             "wall_texture": wall_material.get_name() if wall_textured else None,
             "wall_colour_rgb": None if wall_textured else base_colour(wall_material),
             "clutter_simple": len(clutter) - clutter_meshes,

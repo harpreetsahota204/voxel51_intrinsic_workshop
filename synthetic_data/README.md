@@ -164,13 +164,13 @@ What each image varies, and why:
 | --- | --- | --- |
 | Part pose | One of the resting poses from `report.json`, by how likely it is; any turn and spot | Parts lie where gravity puts them, never balanced on an edge |
 | Part material | Light grey to near-black, matte to fairly shiny, sometimes a muted colour | The CAD file has no colour, and the real part's may be unknown |
-| Table and walls | The table gets one of the 16 textures; the walls a texture or a plain colour | So the model can't learn the background as a shortcut |
+| Table and walls | About 60% of tables are plain near-black to mid grey, matte to satin (half the scenes below, plus every sim-look scene); the rest get one of the 16 textures. The walls get a texture or a plain colour | The workcell's table is plain and dark (the sim's is near-black), so most images should look like it; the textures keep the model from learning "dark grey means table" |
 | Clutter | 0 to 10 objects, 0.4 to 2 times the part's size, half simple shapes and half other metal parts, dropped with physics | Other things on the table, look-alikes the model must tell apart, and parts partly hidden behind them |
 | Lights | 1 to 4, dim to bright, warm to cool, hard or soft shadows, sometimes glare off the table | Lighting changes between places and times of day |
-| Camera | 50 to 70 cm away, 35 to 50 degrees from vertical, any roll, focal length within 10% of the robot camera's | Close to the robot's wrist camera, so the part is the size in pixels the robot will see |
+| Camera | 50 to 70 cm away, 30 to 45 degrees from vertical, any roll, focal length within 10% of the robot camera's | Close to the robot's wrist camera (38.5 degrees from vertical in the sim), so the part is the size in pixels the robot will see. Tilted further, the wide lens sees more wall |
 | The sim's look | 15% of scenes: near-black table, light grey part, flat shadowless light, no clutter | The model is tested in the simulated workcell first |
 
-Images where under 30% of the part is visible, hidden or cut off by the image edge, are dropped and replaced (`--min-visib` changes the threshold). The label would say "part here" over pixels that barely show it. The check measures hiding, not contrast: a dark part on a dark table still counts as visible, so look for those in Voxel51.
+Images where under 10% of the part is visible, hidden or cut off by the image edge, are dropped and replaced (`--min-visib` changes the threshold). Below that, the label would say "part here" over pixels that barely show it. Mostly-hidden views above 10% stay, because they're the hard cases: each image's `visib_fract` is in `image_settings.json`, so you decide which to throw out when you curate. The check measures hiding, not contrast: a dark part on a dark table still counts as visible, so look for those in Voxel51.
 
 What it writes to `renders/<name>/`, in [BOP format](https://github.com/thodan/bop_toolkit/blob/master/docs/bop_datasets_format.md), plus one COCO file:
 
@@ -216,7 +216,7 @@ Views of one scene share its table, walls, part material and clutter; camera and
 | `part_resting_pose` | The resting pose the part lies in, numbered as `check_part.py` prints it |
 | `part_colour_rgb`, `part_brightness` | The part's base colour (linear RGB, 0 to 1) and its mean: near 0 is a black part |
 | `part_roughness`, `part_metallic` | The part's surface, each 0 to 1 |
-| `table_texture` | The table's ambientCG texture, e.g. `Wood049`; `sim_table` in sim-look scenes |
+| `table_texture`, `table_colour_rgb` | The table's ambientCG texture, e.g. `Wood049`, or `null` and its plain colour instead (linear RGB; sim-look scenes are plain near-black) |
 | `wall_texture`, `wall_colour_rgb` | The walls' texture, or `null` and their plain colour instead |
 | `clutter_simple`, `clutter_meshes` | How many simple shapes and how many mesh objects (from `--clutter`) are on the table |
 | `num_lights`, `light_power_w`, `total_light_power_w` | Lights in the view, and each one's brightness as watts at 1 m from the part. Power and colour are `null` in sim-look scenes, whose two flat sun lights don't compare |
