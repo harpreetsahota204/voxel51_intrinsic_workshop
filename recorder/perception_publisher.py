@@ -52,7 +52,8 @@ from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithP
 # Where sync_perception_dumps.sh writes, as mounted into the container.
 WATCH_DIR = Path(os.environ.get("PERCEPTION_DIR", "/recordings/perception"))
 FRAME_ID = "orbbec_camera/rgb"  # SAM 3 sees the colour sensor's image
-SAM3_CLASS = "block"  # the text prompt OMTS gives SAM 3
+# Label for SAM 3 boxes when a dump has no "prompt" (the text OMTS gave SAM 3).
+DEFAULT_SAM3_CLASS = "part"
 POLL_SEC = 1.0  # also how often the latest result is sent again
 JPEG_QUALITY = 90
 
@@ -155,11 +156,13 @@ class PerceptionPublisher(Node):
 
         detections = Detection2DArray(header=header)
         sam3 = summary.get("sam3", {})
+        # Label boxes with the part's own text prompt, so any part works.
+        sam3_class = summary.get("prompt") or DEFAULT_SAM3_CLASS
         for i, (box, score) in enumerate(
             zip(sam3.get("boxes_xyxy", []), sam3.get("scores", []))
         ):
             detections.detections.append(
-                box_detection(header, box, SAM3_CLASS, score, f"sam3_{i}")
+                box_detection(header, box, sam3_class, score, f"sam3_{i}")
             )
         for candidate in summary.get("selection_results") or []:
             box = candidate.get("render_box_xyxy")
