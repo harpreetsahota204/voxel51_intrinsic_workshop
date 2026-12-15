@@ -26,6 +26,8 @@ Changes to OMTS itself (a new part, a new cell config, a different perception mo
 
 Use the **`omts-setup`** skill: [`.agents/skills/omts-setup/SKILL.md`](.agents/skills/omts-setup/SKILL.md). It has the procedure, the steps only the user can do, how to act on the scripts' exit codes, and the known problems with fixes.
 
+If the simulation looks broken (no robot in RViz, failed cycles, empty recordings), run `status.sh` from `setup/02_intrinsic_core/` on the machine first (`ssh omts-sim '~/workshop_setup/status.sh'`). Its health checks catch pods that are up but stuck, and print the fix.
+
 ## Rules
 
 1. **Simulation only.** Never use `--operation_mode=real`.

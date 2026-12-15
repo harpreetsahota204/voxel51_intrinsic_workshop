@@ -68,11 +68,24 @@ Press `Ctrl+B`, then `D`, to leave it running in the background. The full log is
 ./status.sh
 ```
 
-It lists the six steps as `done` or `NOT done`, and changes nothing.
+It lists the six steps as `done` or `NOT done`, and changes nothing. Once every step is done, it also checks that the simulation works: every pod is up, the ROS bridge is publishing the robot's position, and the pose estimator has loaded its models. A failed check prints `NOT ok` with the command that fixes it, and the script exits with code 40.
 
-## If your machine was preempted or restarted
+## After a stop or restart
 
-Start it ([01](../01_nebius_vm/README.md#if-your-machine-gets-preempted)), log in, and run `./setup.sh` again. It waits up to 3 minutes for the cluster to come back, then skips what's done. If the build was cut off, it starts it again, and Bazel reuses everything it had already built. Then restart the viewer from [03](../03_viewer/README.md).
+After the machine was stopped, preempted or restarted, a pod can come back up but stuck, so the robot looks installed but doesn't move or publish anything. Bring things back in this order:
+
+1. Start the machine ([01](../01_nebius_vm/README.md#if-your-machine-gets-preempted)) and log in.
+2. Run `./status.sh`. If a step is `NOT done`, run `./setup.sh`: it waits up to 3 minutes for the cluster to come back, then skips what's done. If the build was cut off, it starts it again, and Bazel reuses everything it had already built.
+3. If `./status.sh` prints `NOT ok` lines, run the fix on each line, then run `./status.sh` again until it prints `Everything is set up.`
+4. Restart the viewer: rerun `viewer.sh` from [03](../03_viewer/README.md).
+5. If you did perception ([04](../04_perception/README.md)), rerun `./perception.sh`. It only waits for the pose estimator to load its models.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| RViz shows no robot, or **Frame [root] does not exist**; recordings have no `/tf` or `/joint_states`; `status.sh` says `ros_bridge: NOT ok` | The ROS bridge came up stuck (its log ends with `No transition matching 3 found for current state unconfigured`). It looks Running but publishes nothing. | `kubectl -n app-resources delete pod rs-flowstate-ros-bridge-0`. Kubernetes recreates it in about 30 seconds. |
+| The cycle fails at pose estimation; `status.sh` says `pose_estimator: NOT ok` | The pose estimator loads its models for 1 to 2 minutes after every restart | Wait 2 minutes and run `./status.sh` again. If it stays, rerun `./perception.sh` from [04](../04_perception/README.md). |
+| `inctl world reset` is refused, or `status.sh` lists `rs-gazebo-simulator-0` as not Ready | The simulator sometimes crashes on a reset and restarts itself (about 40 seconds) | Wait a minute, then reset again. |
+| A cycle fails partway and the next one fails too | The simulated world is left in a bad state | `inctl world reset --address=localhost:17080`, then run the cycle again |
 
 ## Troubleshooting
 

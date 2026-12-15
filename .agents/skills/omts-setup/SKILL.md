@@ -56,7 +56,9 @@ Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running 
    | 20 | The ~57-minute OMTS build is running | Wait about 10 minutes, then run step 2 again. Don't check more often; it doesn't speed anything up. |
    | 1 | A step failed | Read the log lines printed above `RESULT:`, match them to [Known problems](#known-problems), fix, and run step 2 again. Full logs are in `~/omts_setup/logs/` on the machine. |
 
-4. Read-only progress check at any time: `ssh omts-sim 'cd ~/workshop_setup && ./status.sh'`.
+4. Read-only progress check at any time: `ssh omts-sim 'cd ~/workshop_setup && ./status.sh'`. It exits 0 when everything is set up and working, 1 when a step isn't done (run `setup.sh`), 20 while the build runs, and 40 when every step is done but a health check failed. On 40, run the fix printed on each `NOT ok` line, then run `status.sh` again. Don't rerun `setup.sh` for a 40: it would only report the steps as done.
+
+**Whenever something looks wrong** (RViz shows no robot, a cycle fails, a recording is empty, or the machine was restarted), run `status.sh` first, before reading logs or guessing. After a restart a pod can be Running but stuck, and only the health checks catch it.
 
 ### Part C: the viewer (`setup/03_viewer/README.md`)
 
@@ -106,4 +108,5 @@ Gets the user from "nothing" to "Intrinsic Core and the OMTS simulation running 
 | Step 3: `cp: cannot open '/etc/rancher/k3s/k3s.yaml' ... Permission denied` | The `adm` group isn't active in this login | Rerun `setup.sh` in a new SSH session |
 | `simulation did not come up` | The deployment didn't become healthy within 5 minutes | Rerun `setup.sh`; it redeploys. If it repeats, report `kubectl get pods -n app-resources` to the user. |
 | `nvidia-pose-estimator-service` restarting | Its model files come in step 04 | Expected before step 04; run `perception.sh` |
+| RViz shows no robot, or recordings have no `/tf`; `status.sh` says `ros_bridge: NOT ok` | The ROS bridge came up stuck after a restart: Running, but publishing nothing | The fix `status.sh` prints (delete the bridge pod; Kubernetes recreates it). Details: [After a stop or restart](../../../setup/02_intrinsic_core/README.md#after-a-stop-or-restart). |
 | `Pose estimation resulted in 0 detections` | The block is out of the camera's view, or the registration is stale | Run `perception.sh`; then `inctl world reset --address=localhost:17080` on the machine and retry the cycle. Never change the prompt by re-registering by hand: the old registration silently stays (the script handles it). |

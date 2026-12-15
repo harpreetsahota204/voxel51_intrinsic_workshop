@@ -62,7 +62,7 @@ To stop it: `ssh omts-sim '~/workshop_setup/viewer/viewer.sh stop'`. After the m
 | --- | --- |
 | Browser says it can't connect | The port forward ([Run it](#run-it), step 3) isn't running, or `viewer.sh` wasn't run since the machine restarted. |
 | `bind: Address already in use` on your laptop | Something else uses port 6080. Use `-L 6081:localhost:6080` and open `localhost:6081` instead. |
-| RViz shows no robot, or **Frame [root] does not exist** | Restart Intrinsic's ROS bridge: `ssh omts-sim 'kubectl -n app-resources delete pod rs-flowstate-ros-bridge-0'`. Wait 30 seconds. |
+| RViz shows no robot, or **Frame [root] does not exist** | Intrinsic's ROS bridge is stuck, which happens after a restart. Run `ssh omts-sim '~/workshop_setup/status.sh'`: it prints the fix. See [After a stop or restart](../02_intrinsic_core/README.md#after-a-stop-or-restart). |
 | Blank screen in the browser | RViz is starting or restarting. Wait 10 seconds. If it stays blank, run `viewer.sh` again. |
 
 **Next:** [04 · Perception](../04_perception/README.md).

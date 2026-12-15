@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Shows which setup steps are done, without changing anything.
+# Shows which setup steps are done and whether the simulation is working,
+# without changing anything.
 #
 # Run it on the machine:   ./status.sh
-# Exits 0 when every step is done, 20 while the OMTS build is running, and 1
-# otherwise. Rerun ./setup.sh to do whatever is missing.
+#
+# Exit codes:
+#   0   every step is done and the health checks pass
+#   1   a step isn't done: rerun ./setup.sh
+#   20  the OMTS build is running: rerun later
+#   40  every step is done, but a health check failed (common after a restart):
+#       run the fix printed on each "NOT ok" line, then rerun ./status.sh
+#
+# The health checks run only once every step is done. They catch pods that are
+# up but stuck, which the step checks can't see.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -37,5 +46,14 @@ if ! "$all_done"; then
     echo "come back. Run ./status.sh again before rerunning ./setup.sh."
   fi
   exit "$EXIT_FAILED"
+fi
+
+healthy=true
+for check in pods ros_bridge pose_estimator; do
+  "health_$check" || healthy=false
+done
+if ! "$healthy"; then
+  echo "Set up, but not working: run the fixes above, then ./status.sh again."
+  exit "$EXIT_UNHEALTHY"
 fi
 echo "Everything is set up."

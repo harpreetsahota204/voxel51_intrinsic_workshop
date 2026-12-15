@@ -30,6 +30,7 @@ EXIT_OK=0
 EXIT_FAILED=1
 EXIT_RECONNECT=10   # group membership changed: reconnect over SSH, then rerun
 EXIT_IN_PROGRESS=20 # the OMTS build is running: rerun later
+EXIT_UNHEALTHY=40   # set up, but not working: run the fixes status.sh prints
 
 export DEBIAN_FRONTEND=noninteractive # keep apt from prompting
 
@@ -97,4 +98,77 @@ check_omts() {
   inctl asset list --address="$GATEWAY" 2>/dev/null |
     grep -qx ai.intrinsic.gazebo_simulator &&
     pods_ready app-resources 'nvidia-pose-estimator'
+}
+
+# Health checks, run by status.sh once every step is done. Installed is not the
+# same as working: after a restart a pod can be up but stuck. Each check only
+# reads state and prints one line; on failure, that line has the fix command.
+
+NAMESPACE="app-resources"
+BRIDGE_POD="rs-flowstate-ros-bridge-0"
+PE_POD="rs-nvidia-pose-estimator-service-0"
+
+health_ok() { echo "[health] $1: ok, $2"; }
+health_bad() { echo "[health] $1: NOT ok, $2"; }
+
+# Every pod Running with all its containers Ready (a finished one-off pod,
+# phase Succeeded, also counts). Which pods exist depends on the OMTS version,
+# so none are listed here. The pose estimator has its own check.
+health_pods() {
+  local pods bad
+  pods=$(kubectl get pods -n "$NAMESPACE" --no-headers -o \
+    custom-columns='NAME:.metadata.name,PHASE:.status.phase,READY:.status.containerStatuses[*].ready' \
+    2>/dev/null | grep -v nvidia-pose-estimator) || true
+  if [[ -z "$pods" ]]; then
+    health_bad pods "no pods in $NAMESPACE. Fix: ./setup.sh"
+    return 1
+  fi
+  # $3 lists each container's Ready flag, e.g. "true,true" or "<none>".
+  bad=$(awk '$2 != "Succeeded" && ($2 != "Running" || $3 !~ /^true(,true)*$/) {print $1}' <<<"$pods")
+  if [[ -z "$bad" ]]; then
+    health_ok pods "$(wc -l <<<"$pods") pods up in $NAMESPACE (pose estimator: below)"
+    return 0
+  fi
+  local pod
+  for pod in $bad; do
+    health_bad pods "$pod isn't Running and Ready. Fix: wait a minute (pods restart on their own) and rerun ./status.sh; if it stays, kubectl -n $NAMESPACE delete pod $pod"
+  done
+  return 1
+}
+
+# The bridge copies the simulation's state to ROS (/tf, /joint_states). After a
+# restart it can come up stuck: Running and Ready, but publishing nothing. A
+# working bridge logs "tf translation time" every few seconds.
+health_ros_bridge() {
+  local logs
+  logs=$(kubectl logs -n "$NAMESPACE" "$BRIDGE_POD" --since=30s 2>/dev/null) || true
+  if grep -q 'tf translation time' <<<"$logs"; then
+    health_ok ros_bridge "publishing /tf"
+    return 0
+  fi
+  health_bad ros_bridge "stuck, publishing nothing on /tf. Fix: kubectl -n $NAMESPACE delete pod $BRIDGE_POD, wait 30 s, rerun ./status.sh"
+  return 1
+}
+
+# True once step 04 (perception) has installed the pose estimator's 3 models.
+pose_models_installed() {
+  [[ "$(inctl asset list --address="$GATEWAY" 2>/dev/null |
+    grep -cE '^ai\.intrinsic\.nvidia_pose_estimator\.(sam3|foundationstereo|foundationpose)_models$')" -eq 3 ]]
+}
+
+# The pose estimator loads its models each time it starts, which takes 1 to 2
+# minutes. Before step 04 it has no models, so there is nothing to check yet.
+health_pose_estimator() {
+  if ! pose_models_installed; then
+    health_ok pose_estimator "skipped: perception (step 04) isn't set up yet"
+    return 0
+  fi
+  local logs
+  logs=$(kubectl logs -n "$NAMESPACE" "$PE_POD" 2>/dev/null) || true
+  if grep -q 'Initialized perception pipeline' <<<"$logs"; then
+    health_ok pose_estimator "models loaded"
+    return 0
+  fi
+  health_bad pose_estimator "models not loaded. Fix: wait 2 minutes (it loads them after every restart) and rerun ./status.sh; if it stays, rerun perception.sh from step 04"
+  return 1
 }
