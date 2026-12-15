@@ -124,22 +124,24 @@ A detector learns from examples: an image plus the right answer. `render_part.py
 
 The images vary what we can't know about the place the robot will work (table, light, clutter, the part's colour) and stay close to what we do know (the robot's camera). A model trained on them then has to learn the part's shape, the one thing that never changes.
 
-Install BlenderProc and download the table textures, 16 surfaces from [ambientCG](https://ambientcg.com) (CC0, about 340 MB):
+Install BlenderProc, download the table textures (16 surfaces from [ambientCG](https://ambientcg.com), CC0, about 340 MB), and unpack the other IPD parts to use as clutter (the zip from section 1):
 
 ```bash
 uv tool install blenderproc==2.8.0
 ./download_textures.sh
+unzip -j downloads/ipd_models.zip 'models/*.ply' -d downloads/ipd_models/
 ```
 
 Render, for a part checked in section 1:
 
 ```bash
-blenderproc run render_part.py parts/ipd_obj_000004 --out renders/ipd_obj_000004 --num-images 1000
+blenderproc run render_part.py parts/ipd_obj_000004 --out renders/ipd_obj_000004 \
+  --num-images 1000 --clutter downloads/ipd_models
 ```
 
 The first run takes longer, once: BlenderProc downloads Blender 4.2 into `~/blender/` (pass `--blender-install-path DIR` on every run to put it elsewhere), the GPU compiles its render code (about 4 minutes), and the first write fetches the [BOP toolkit](https://github.com/thodan/bop_toolkit) from GitHub. After that, each image takes about 2.4 s on an RTX laptop GPU, so 1,000 images take about 40 minutes, using 2 to 3 GB of GPU memory. With no NVIDIA GPU it renders on the CPU instead: about 8 s per image on 24 cores.
 
-Options: `--seed N` (default 0) picks the random scenes, and the same seed gives the same images. `--clutter FOLDER` adds the mesh files in a folder to the clutter, in any units; the other IPD parts make good look-alikes (`unzip -j downloads/ipd_models.zip 'models/*.ply' -d downloads/ipd_models/`, then `--clutter downloads/ipd_models`). The part's own mesh is skipped.
+Options: `--seed N` (default 0) picks the random scenes, and the same seed gives the same images. `--clutter FOLDER` takes half the clutter from the mesh files in a folder, in any units, and the other half from simple shapes. We use the other IPD parts: metal machined parts look like the part, so the model has to learn its holes and edges, not only "the thing that isn't a sphere". Leave it out for simple shapes only. A mesh with the same file name as the part's source mesh is skipped, so the part never appears unlabelled.
 
 Check the results by eye:
 
@@ -156,7 +158,7 @@ What each image varies, and why:
 | Part pose | One of the resting poses from `report.json`, by how likely it is; any turn and spot | Parts lie where gravity puts them, never balanced on an edge |
 | Part material | Light grey to near-black, matte to fairly shiny, sometimes a muted colour | The CAD file has no colour, and the real part's may be unknown |
 | Table and walls | The table gets one of the 16 textures; the walls a texture or a plain colour | So the model can't learn the background as a shortcut |
-| Clutter | 0 to 10 objects, 0.4 to 2 times the part's size, dropped with physics | Other things on the table, and parts partly hidden behind them |
+| Clutter | 0 to 10 objects, 0.4 to 2 times the part's size, half simple shapes and half other metal parts, dropped with physics | Other things on the table, look-alikes the model must tell apart, and parts partly hidden behind them |
 | Lights | 1 to 4, dim to bright, warm to cool, hard or soft shadows, sometimes glare off the table | Lighting changes between places and times of day |
 | Camera | 50 to 70 cm away, 35 to 50 degrees from vertical, any roll, focal length within 10% of the robot camera's | Close to the robot's wrist camera, so the part is the size in pixels the robot will see |
 | The sim's look | 15% of scenes: near-black table, light grey part, flat shadowless light, no clutter | The model is tested in the simulated workcell first |
