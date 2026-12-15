@@ -20,9 +20,17 @@ We take a part the OMTS workcell has never seen and run it through this loop:
 
 Intrinsic runs the workcell. Voxel51 is where you look at what the robot saw and did, choose the training data, and score the model.
 
-At the workshop we show the results of steps 1 to 4, which we run beforehand, and do step 5 live on the cart. You don't need to follow along. The setup below gets you the simulated workcell so you can try the loop at home afterward.
+## At the workshop
 
-This is the plan as of 2026-12-10. The part and the model we fine-tune are not chosen yet.
+The workshop is 90 minutes, a guided demo of the full Intrinsic stack. We run steps 1 to 4 beforehand and walk through their results, then do step 5 live on the cart.
+
+You don't run the simulator on the day; setting it up takes too long for a 90-minute session. Your hands-on part is step 2: curate the training data in Voxel51 (sign-up is free), or pull the same dataset from Hugging Face.
+
+We also plan a challenge, if it fits in the time. You fine-tune a model on your curated set in a notebook we provide and push it to Hugging Face. We score every submission on the same held-out images, and the top model runs on the live cart.
+
+Afterward, this repo, a blog post and the recording let you run the whole loop yourself. The setup below gets you the simulated workcell.
+
+This is the plan as of 2026-12-15. The part comes from Intrinsic and isn't final yet, and the model we fine-tune isn't chosen yet.
 
 ## Set up the simulated workcell
 

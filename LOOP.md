@@ -2,7 +2,7 @@
 
 This expands the five steps in the README's [What the workshop shows](README.md#what-the-workshop-shows). It is a plan: each step says whether it is built yet.
 
-At the workshop we show the results of steps 1 to 4, which we run beforehand, and run step 5 live on the cart.
+At the workshop we show the results of steps 1 to 4, which we run beforehand, and run step 5 live on the cart. Attendees do step 2 hands-on in Voxel51; the README's [At the workshop](README.md#at-the-workshop) has the format.
 
 | Step | Status |
 | --- | --- |
