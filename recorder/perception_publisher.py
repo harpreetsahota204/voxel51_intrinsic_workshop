@@ -23,6 +23,12 @@ folder, publishes:
 
 All five messages share one stamp: the time the folder is published, which is
 when the estimate finished (about 15 s after its capture).
+
+Until the next folder arrives, the image, detections, masks and summary are sent
+again once a second, unchanged, so the episode player's tiles stay filled between
+estimates. Their header stamp stays at the estimate time; only the time the
+recorder logs them moves. Depth is sent once per folder: a frame is about 4 MB,
+which would add about 600 MB to an episode at 1 Hz.
 """
 
 import io
@@ -37,6 +43,7 @@ from geometry_msgs.msg import Pose
 from PIL import Image as PilImage
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.publisher import Publisher
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import CompressedImage, Image
 from std_msgs.msg import Header, String
@@ -46,8 +53,11 @@ from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithP
 WATCH_DIR = Path(os.environ.get("PERCEPTION_DIR", "/recordings/perception"))
 FRAME_ID = "orbbec_camera/rgb"  # SAM 3 sees the colour sensor's image
 SAM3_CLASS = "block"  # the text prompt OMTS gives SAM 3
-POLL_SEC = 1.0
+POLL_SEC = 1.0  # also how often the latest result is sent again
 JPEG_QUALITY = 90
+
+# A message that is sent again until the next result arrives (all but depth).
+Repeated = CompressedImage | Detection2DArray | Image | String
 
 
 def box_detection(
@@ -79,7 +89,11 @@ def pose_from_row_major(matrix: list[float]) -> Pose:
 
 
 class PerceptionPublisher(Node):
-    """Publishes each new pose-estimator dump folder once, in arrival order."""
+    """Publishes each new pose-estimator dump folder, in arrival order.
+
+    Between folders it sends the latest result again on every poll, depth
+    excepted. ``main`` creates it and calls ``poll`` once every ``POLL_SEC``.
+    """
 
     def __init__(self) -> None:
         super().__init__("perception_publisher")
@@ -94,21 +108,40 @@ class PerceptionPublisher(Node):
         WATCH_DIR.mkdir(parents=True, exist_ok=True)
         # Folders already there were from earlier runs; publish only new ones.
         self._seen = {p.name for p in WATCH_DIR.iterdir()}
+        # The latest folder's messages, each with its publisher, to send again.
+        self._latest: list[tuple[Publisher, Repeated]] = []
         self.get_logger().info(f"watching {WATCH_DIR} for pose-estimator results")
 
     def poll(self) -> None:
-        """Publish every complete folder that appeared since the last poll."""
+        """Publish every complete folder that appeared since the last poll.
+
+        When none did, send the latest folder's messages again instead.
+        """
+        published = False
         for folder in sorted(WATCH_DIR.iterdir()):
             # The sync script copies under a hidden name, then renames.
             if folder.name in self._seen or folder.name.startswith("."):
                 continue
             self._seen.add(folder.name)
             self.publish_folder(folder)
+            published = True
+        # Keep the player's tiles filled until the next estimate arrives.
+        if not published:
+            for publisher, message in self._latest:
+                publisher.publish(message)
 
     def publish_folder(self, folder: Path) -> None:
-        """Publish one request's image, boxes, masks, depth and summary."""
+        """Publish one request's image, boxes, masks, depth and summary.
+
+        All but depth are kept in ``self._latest`` for ``poll`` to send again.
+
+        Args:
+            folder: a finished dump folder holding ``summary.json``
+        """
         summary = json.loads((folder / "summary.json").read_text())
         header = Header(stamp=self.get_clock().now().to_msg(), frame_id=FRAME_ID)
+        # Replaces self._latest only once the whole folder has been published.
+        latest: list[tuple[Publisher, Repeated]] = []
 
         rgb_path = folder / "detection_view_rgb.png"
         if rgb_path.exists():
@@ -116,9 +149,9 @@ class PerceptionPublisher(Node):
             PilImage.open(rgb_path).convert("RGB").save(
                 jpeg, format="JPEG", quality=JPEG_QUALITY
             )
-            self._image.publish(
-                CompressedImage(header=header, format="jpeg", data=jpeg.getvalue())
-            )
+            image = CompressedImage(header=header, format="jpeg", data=jpeg.getvalue())
+            self._image.publish(image)
+            latest.append((self._image, image))
 
         detections = Detection2DArray(header=header)
         sam3 = summary.get("sam3", {})
@@ -146,6 +179,7 @@ class PerceptionPublisher(Node):
                 )
             detections.detections.append(detection)
         self._detections.publish(detections)
+        latest.append((self._detections, detections))
 
         # sam3_mask_<i>.png holds proposal i's mask as 0/255.
         masks = sorted(
@@ -162,18 +196,19 @@ class PerceptionPublisher(Node):
                 # Spread the greys so masks show; plain index + 1 looks black.
                 labels[mask] = 255 * (index + 1) // count
             rows, cols = labels.shape
-            self._masks.publish(
-                Image(
-                    header=header,
-                    height=rows,
-                    width=cols,
-                    encoding="mono8",
-                    step=cols,
-                    data=labels.tobytes(),
-                )
+            mask_image = Image(
+                header=header,
+                height=rows,
+                width=cols,
+                encoding="mono8",
+                step=cols,
+                data=labels.tobytes(),
             )
+            self._masks.publish(mask_image)
+            latest.append((self._masks, mask_image))
 
         # The estimator's depth in metres (float32), aligned to the RGB frame.
+        # Sent once only: at 4 MB a frame it is too large to repeat.
         depth_path = folder / "depth_metric.npy"
         if depth_path.exists():
             depth = np.load(depth_path).astype("<f4", copy=False)
@@ -189,7 +224,10 @@ class PerceptionPublisher(Node):
                 )
             )
 
-        self._summary.publish(String(data=json.dumps(summary)))
+        summary_message = String(data=json.dumps(summary))
+        self._summary.publish(summary_message)
+        latest.append((self._summary, summary_message))
+        self._latest = latest
         self.get_logger().info(
             f"published {folder.name}: {len(sam3.get('scores', []))} SAM 3 proposals,"
             f" {len(summary.get('estimates', []))} pose estimates"
