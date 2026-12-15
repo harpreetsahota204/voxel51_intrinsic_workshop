@@ -14,7 +14,7 @@ The README's [What the workshop shows](README.md#what-the-workshop-shows) sectio
 | `setup/02_intrinsic_core/` | Install Intrinsic Core, build OMTS, start it in simulation (`setup.sh`, `status.sh`) | The Nebius machine |
 | `setup/03_viewer/` | RViz in the user's browser, to watch the simulated robot (`viewer.sh`) | The Nebius machine; the browser on the laptop |
 | `setup/04_perception/` | Install the perception models and register the block, so the robot can run its full cycle (`perception.sh`) | The Nebius machine |
-| `recorder/` | Records the running sim into MCAP files Voxel51 can play, live and after the fact | The machine running the sim |
+| `recorder/` | Records the running sim into MCAP files Voxel51 can play, live and after the fact; `record_cycle.sh` records N cycles, one episode each with an `outcome.json`, and adds them to a Voxel51 dataset | The machine running the sim |
 | `synthetic_data/` | Checks whether the robot can pick a part from its mesh (`check_part.py`), and puts a checked part into the OMTS workcell (`make_omts_part.py`) | Any machine with `uv`; the second needs our OMTS fork |
 | `training/`, `voxel51/` | Empty so far: the rest of the loop's code goes here | |
 
