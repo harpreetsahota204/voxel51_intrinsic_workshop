@@ -19,3 +19,4 @@ recorder/backup/
 # Synthetic data outputs (regenerate with the scripts)
 synthetic_data/parts/
 synthetic_data/downloads/
+synthetic_data/renders/

@@ -2,12 +2,13 @@
 
 Makes labeled training images of a part from its CAD model. [`LOOP.md`](../LOOP.md#2-curate) explains where this fits in the workshop.
 
-The scripts work for any part that fits the workcell, so you can swap in your own CAD model. So far there is one script, the part check. The renderer comes next.
+The scripts work for any part that fits the workcell, so you can swap in your own CAD model. Check the part first: putting it in the simulated workcell and rendering training images both start from the checked part.
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). Each script lists its own pinned dependencies, and `uv run` installs them the first time.
 - Any machine: the part check needs no GPU and no simulator.
+- Rendering (section 3): Linux with an NVIDIA GPU, and [BlenderProc](https://github.com/DLR-RM/BlenderProc). It runs on the CPU too, about four times slower.
 
 ## 1. Check the part
 
@@ -116,3 +117,69 @@ bazel run -c opt //src:omts_app -- --address=localhost:17080 \
 ```
 
 It ends with `Execution successful` when every step of the cycle ran without an error. The simulated gripper doesn't model friction, so a pick that reaches the part counts as held.
+
+## 3. Render training images
+
+A detector learns from examples: an image plus the right answer. `render_part.py` makes them with [BlenderProc](https://github.com/DLR-RM/BlenderProc), which renders scenes in Blender and knows where every pixel came from, so each image comes with exact labels: box, mask and 6D pose.
+
+The images vary what we can't know about the place the robot will work (table, light, clutter, the part's colour) and stay close to what we do know (the robot's camera). A model trained on them then has to learn the part's shape, the one thing that never changes.
+
+Install BlenderProc and download the table textures, 16 surfaces from [ambientCG](https://ambientcg.com) (CC0, about 340 MB):
+
+```bash
+uv tool install blenderproc==2.8.0
+./download_textures.sh
+```
+
+Render, for a part checked in section 1:
+
+```bash
+blenderproc run render_part.py parts/ipd_obj_000004 --out renders/ipd_obj_000004 --num-images 1000
+```
+
+The first run takes longer, once: BlenderProc downloads Blender 4.2 into `~/blender/` (pass `--blender-install-path DIR` on every run to put it elsewhere), the GPU compiles its render code (about 4 minutes), and the first write fetches the [BOP toolkit](https://github.com/thodan/bop_toolkit) from GitHub. After that, each image takes about 2.4 s on an RTX laptop GPU, so 1,000 images take about 40 minutes, using 2 to 3 GB of GPU memory. With no NVIDIA GPU it renders on the CPU instead: about 8 s per image on 24 cores.
+
+Options: `--seed N` (default 0) picks the random scenes, and the same seed gives the same images. `--clutter FOLDER` adds the mesh files in a folder to the clutter, in any units; the other IPD parts make good look-alikes (`unzip -j downloads/ipd_models.zip 'models/*.ply' -d downloads/ipd_models/`, then `--clutter downloads/ipd_models`). The part's own mesh is skipped.
+
+Check the results by eye:
+
+```bash
+uv run contact_sheet.py renders/ipd_obj_000004
+```
+
+It writes `contact_sheet.png`: 24 images with the visible box in green and the part's mesh drawn in red dots from its pose label. The dots should sit on the part.
+
+What each image varies, and why:
+
+| What | Range | Why |
+| --- | --- | --- |
+| Part pose | One of the resting poses from `report.json`, by how likely it is; any turn and spot | Parts lie where gravity puts them, never balanced on an edge |
+| Part material | Light grey to near-black, matte to fairly shiny, sometimes a muted colour | The CAD file has no colour, and the real part's may be unknown |
+| Table and walls | The table gets one of the 16 textures; the walls a texture or a plain colour | So the model can't learn the background as a shortcut |
+| Clutter | 0 to 10 objects, 0.4 to 2 times the part's size, dropped with physics | Other things on the table, and parts partly hidden behind them |
+| Lights | 1 to 4, dim to bright, warm to cool, hard or soft shadows, sometimes glare off the table | Lighting changes between places and times of day |
+| Camera | 50 to 70 cm away, 35 to 50 degrees from vertical, any roll, focal length within 10% of the robot camera's | Close to the robot's wrist camera, so the part is the size in pixels the robot will see |
+| The sim's look | 15% of scenes: near-black table, light grey part, flat shadowless light, no clutter | The model is tested in the simulated workcell first |
+
+Images where under 30% of the part is visible, hidden or cut off by the image edge, are dropped and replaced (`--min-visib` changes the threshold). The label would say "part here" over pixels that barely show it. The check measures hiding, not contrast: a dark part on a dark table still counts as visible, so look for those in Voxel51.
+
+What it writes to `renders/<name>/`, in [BOP format](https://github.com/thodan/bop_toolkit/blob/master/docs/bop_datasets_format.md), plus one COCO file:
+
+```text
+renders/ipd_obj_000004/
+├── camera.json
+├── coco_annotations.json     # all images: visible box and visible mask, for training a detector
+├── models/obj_000001.ply     # the part, in mm
+├── render_info.json          # seed, image count, how many were dropped, time taken
+└── train_pbr/000000/         # 1,000 images per folder
+    ├── rgb/000000.jpg        # the image
+    ├── depth/000000.png      # distance per pixel, in mm
+    ├── mask/000000_000000.png       # the part's whole outline, hidden bits included
+    ├── mask_visib/000000_000000.png # only the visible pixels
+    ├── scene_gt.json         # 6D pose of the part, relative to the camera
+    ├── scene_gt_info.json    # visible share (visib_fract), whole and visible boxes
+    ├── scene_gt_coco.json    # BOP's own COCO file for the folder: boxes include hidden bits
+    └── scene_camera.json     # lens and camera pose for each image
+```
+
+The detector trains on the visible box (`bbox_visib`), because that's what the camera sees. The pose step fits the whole CAD model to the visible pixels, so it handles the hidden side.
