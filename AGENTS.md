@@ -4,7 +4,7 @@ This repo gets a workshop attendee from nothing to a simulated robot workcell th
 
 ## The workshop story
 
-The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. Only the setup in `setup/01`–`04` exists so far. Step 05 (the loop) has no scripts or README yet, so don't describe it as working.
+The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. The setup in `setup/01`–`04` works, and so do the first two loop tools in `synthetic_data/`. The rest of the loop (recording cycles, rendering, training, deploying) isn't built yet, so don't describe it as working.
 
 ## Layout
 
@@ -15,7 +15,8 @@ The README's [What the workshop shows](README.md#what-the-workshop-shows) sectio
 | `setup/03_viewer/` | RViz in the user's browser, to watch the simulated robot (`viewer.sh`) | The Nebius machine; the browser on the laptop |
 | `setup/04_perception/` | Install the perception models and register the block, so the robot can run its full cycle (`perception.sh`) | The Nebius machine |
 | `recorder/` | Records the running sim into MCAP files Voxel51 can play, live and after the fact | The machine running the sim |
-| `synthetic_data/`, `training/`, `voxel51/` | Empty so far: the workshop loop's code goes here | |
+| `synthetic_data/` | Checks whether the robot can pick a part from its mesh (`check_part.py`), and puts a checked part into the OMTS workcell (`make_omts_part.py`) | Any machine with `uv`; the second needs our OMTS fork |
+| `training/`, `voxel51/` | Empty so far: the rest of the loop's code goes here | |
 
 Do the `setup/` folders in order. Each folder's `README.md` is written for humans and has every command.
 
