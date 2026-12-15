@@ -178,6 +178,7 @@ What it writes to `renders/<name>/`, in [BOP format](https://github.com/thodan/b
 renders/ipd_obj_000004/
 ├── camera.json
 ├── coco_annotations.json     # all images: visible box and visible mask, for training a detector
+├── image_settings.json       # each image's render settings, to filter on in Voxel51
 ├── models/obj_000001.ply     # the part, in mm
 ├── render_info.json          # seed, image count, how many were dropped, time taken
 └── train_pbr/000000/         # 1,000 images per folder
@@ -192,3 +193,37 @@ renders/ipd_obj_000004/
 ```
 
 The detector trains on the visible box (`bbox_visib`), because that's what the camera sees. The pose step fits the whole CAD model to the visible pixels, so it handles the hidden side.
+
+### Per-image settings
+
+`image_settings.json` records the random choices behind every image, so you can filter the pool in Voxel51 ("only dim lighting", "only images where most of the part shows") before picking a training set. It's one JSON object keyed by image path, the same path as `file_name` in `coco_annotations.json`, so each entry joins to its COCO image:
+
+```python
+import json
+from pathlib import Path
+
+settings = json.loads(Path("renders/ipd_obj_000004/image_settings.json").read_text())
+settings["train_pbr/000000/rgb/000000.jpg"]["total_light_power_w"]
+```
+
+Views of one scene share its table, walls, part material and clutter; camera and lights change per view.
+
+| Field | Meaning |
+| --- | --- |
+| `bop_scene_id`, `bop_image_id` | The image's BOP chunk and frame id (`train_pbr/<scene>/rgb/<image>.jpg`) |
+| `seed`, `scene_index`, `view_index` | The run's `--seed`; which rendered scene the image came from (counted from 0), and which view of it |
+| `sim_look` | `true` if the scene copies the OMTS sim's look |
+| `part_resting_pose` | The resting pose the part lies in, numbered as `check_part.py` prints it |
+| `part_colour_rgb`, `part_brightness` | The part's base colour (linear RGB, 0 to 1) and its mean: near 0 is a black part |
+| `part_roughness`, `part_metallic` | The part's surface, each 0 to 1 |
+| `table_texture` | The table's ambientCG texture, e.g. `Wood049`; `sim_table` in sim-look scenes |
+| `wall_texture`, `wall_colour_rgb` | The walls' texture, or `null` and their plain colour instead |
+| `clutter_simple`, `clutter_meshes` | How many simple shapes and how many mesh objects (from `--clutter`) are on the table |
+| `num_lights`, `light_power_w`, `total_light_power_w` | Lights in the view, and each one's brightness as watts at 1 m from the part. Power and colour are `null` in sim-look scenes, whose two flat sun lights don't compare |
+| `light_colour_temp_k` | Each light's colour temperature: 2,700 K is warm, 7,500 K cool |
+| `hard_shadow_lights`, `glare_light` | How many lights cast hard shadows; whether one sits where its glare off the table reaches the lens |
+| `ambient_strength` | The room's ambient light, 0.05 (almost none) to 1 |
+| `camera_distance_m`, `camera_tilt_deg`, `camera_roll_deg`, `aim_offset_m` | The camera: distance to the point it aims at, angle from vertical, turn about its own axis, and how far that point is from the part |
+| `part_distance_m` | Camera to the part's centre: this sets the part's size in pixels |
+| `focal_length_px`, `horizontal_fov_deg` | The lens of this scene |
+| `visib_fract`, `bbox_visib_w_px`, `bbox_visib_h_px` | Share of the part visible, and its visible box size in pixels, copied from `scene_gt_info.json` |

@@ -15,7 +15,9 @@ import blenderproc as bproc  # noqa: I001 (must be the first import: `blenderpro
 # looking down 35 to 50 degrees from vertical), jittered.
 #
 # Writes a BOP dataset (RGB, depth, masks, 6D poses, visibility, boxes) plus
-# one COCO file whose boxes are the visible box. Views where less than
+# one COCO file whose boxes are the visible box, and image_settings.json: the
+# random choices behind each image (lights, clutter, materials, camera), so a
+# dataset tool such as Voxel51 can filter on them. Views where less than
 # --min-visib of the part is visible are dropped and replaced, so the output
 # always has --num-images images. The same --seed gives the same scenes.
 
@@ -86,6 +88,16 @@ SIM_LIGHTS = [  # (direction the light shines, strength), from the sim's world t
     (np.array([-0.5, 0.1, -0.9]), 2.0),
     (np.array([0.1, -0.5, -0.9]), 1.0),
 ]
+# What image_settings.json says about sim-look lights. Sun strength isn't
+# comparable to point light power, so the power and colour fields are null.
+SIM_LIGHT_SETTINGS = {
+    "num_lights": len(SIM_LIGHTS),
+    "light_power_w": None,
+    "total_light_power_w": None,
+    "light_colour_temp_k": None,
+    "hard_shadow_lights": 0,
+    "glare_light": False,
+}
 
 # The part's material. The CAD file has no colour, so randomize it between
 # everything we've seen (light grey sim part, dark metal IPD parts) plus a
@@ -313,12 +325,28 @@ def random_material(name: str) -> bproc.types.Material:
     return material
 
 
-def style_part(part: bproc.types.MeshObject, sim_look: bool) -> None:
+def base_colour(material: bproc.types.Material) -> list[float]:
+    """Reads a material's base colour back, for the settings file.
+
+    Args:
+        material: a material with a Principled BSDF
+
+    Returns:
+        [r, g, b] in linear terms, rounded to 3 decimals
+    """
+    rgba = material.get_principled_shader_value("Base Color")
+    return [round(float(c), 3) for c in rgba[:3]]
+
+
+def style_part(part: bproc.types.MeshObject, sim_look: bool) -> dict:
     """Gives the part a random colour, roughness and metalness.
 
     Args:
         part: the part
         sim_look: use the sim's light grey matte part instead
+
+    Returns:
+        the part's settings for `image_settings.json`
     """
     material = part.get_materials()[0]
     if sim_look:
@@ -338,9 +366,19 @@ def style_part(part: bproc.types.MeshObject, sim_look: bool) -> None:
     material.set_principled_shader_value("Base Color", [*colour, 1.0])
     material.set_principled_shader_value("Roughness", roughness)
     material.set_principled_shader_value("Metallic", metallic)
+    return {
+        "part_colour_rgb": [round(float(c), 3) for c in colour],
+        # The mean channel: 0 is black, 1 white. Filters "dark parts" with
+        # one number, tinted or not.
+        "part_brightness": round(float(np.mean(colour)), 3),
+        "part_roughness": round(float(roughness), 3),
+        "part_metallic": round(float(metallic), 3),
+    }
 
 
-def place_part(part: bproc.types.MeshObject, resting_poses: list[dict]) -> np.ndarray:
+def place_part(
+    part: bproc.types.MeshObject, resting_poses: list[dict]
+) -> tuple[np.ndarray, int]:
     """Puts the part on the table in a random resting pose, spot and turn.
 
     Args:
@@ -349,7 +387,8 @@ def place_part(part: bproc.types.MeshObject, resting_poses: list[dict]) -> np.nd
             frame to a frame with the table at z = 0) and "probability"
 
     Returns:
-        the part's centre in world coordinates, in metres
+        the part's centre in world coordinates, in metres, and the resting
+        pose's number as check_part.py prints it (1 is the first in the report)
     """
     weights = np.array([p["probability"] for p in resting_poses])
     # The report keeps only poses at least 5% likely, so renormalize.
@@ -360,7 +399,7 @@ def place_part(part: bproc.types.MeshObject, resting_poses: list[dict]) -> np.nd
     turn[:2, :2] = [[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]]
     turn[:2, 3] = np.random.uniform(-PART_RANGE_M / 2, PART_RANGE_M / 2, 2)
     part.set_local2world_mat(turn @ rest)
-    return part.get_bound_box().mean(axis=0)
+    return part.get_bound_box().mean(axis=0), int(chosen) + 1
 
 
 def drop_clutter(
@@ -369,7 +408,7 @@ def drop_clutter(
     templates: list[bproc.types.MeshObject],
     textures: list[bproc.types.Material],
     count: int,
-) -> list[bproc.types.MeshObject]:
+) -> tuple[list[bproc.types.MeshObject], int]:
     """Drops random objects around the part and lets physics settle them.
 
     Args:
@@ -380,16 +419,19 @@ def drop_clutter(
         count: how many objects
 
     Returns:
-        the clutter objects, at rest
+        the clutter objects, at rest, and how many of them are copies of
+        `templates` (the rest are primitives)
     """
     part_size = float(np.ptp(part.get_bound_box(), axis=0).max())
     clutter = []
+    meshes = 0
     for i in range(count):
         # Half the clutter comes from the given meshes, if any: primitives
         # alone would let the model learn "the part is the odd shape out".
         if templates and np.random.rand() < 0.5:
             obj = random.choice(templates).duplicate()
             obj.hide(False)
+            meshes += 1
         else:
             obj = bproc.object.create_primitive(random.choice(PRIMITIVES))
             # Smooth the round sides; edges sharper than 30 degrees stay sharp.
@@ -431,7 +473,7 @@ def drop_clutter(
         bproc.object.simulate_physics_and_fix_final_poses(
             min_simulation_time=1, max_simulation_time=4, check_object_interval=1
         )
-    return clutter
+    return clutter, meshes
 
 
 def set_lights(lights: list[bproc.types.Light], sim_look: bool) -> None:
@@ -458,7 +500,7 @@ def animate_lights(
     target: np.ndarray,
     cam_location: np.ndarray,
     frame: int,
-) -> None:
+) -> dict:
     """Randomizes the point lights for one view: how many, where, how bright, what colour.
 
     Args:
@@ -466,9 +508,13 @@ def animate_lights(
         target: the point the lights face, the part's centre
         cam_location: the camera's location for this view
         frame: the view's frame number
+
+    Returns:
+        the view's light settings for `image_settings.json`
     """
     active = np.random.randint(1, MAX_LIGHTS + 1)
     glare = np.random.rand() < GLARE_PROBABILITY
+    powers, temperatures, radii = [], [], []
     for i, light in enumerate(lights):
         if i >= active:
             light.set_energy(0.0, frame=frame)
@@ -491,22 +537,32 @@ def animate_lights(
         distance = float(np.linalg.norm(location - target))
         # Power grows with distance squared, so brightness at the part
         # depends only on the sampled power, not on how far the light is.
-        light.set_energy(log_uniform(*LIGHT_POWER_W) * distance**2, frame=frame)
-        light.set_color(kelvin_to_rgb(np.random.uniform(*COLOUR_TEMP_K)), frame=frame)
+        powers.append(log_uniform(*LIGHT_POWER_W))
+        light.set_energy(powers[-1] * distance**2, frame=frame)
+        temperatures.append(np.random.uniform(*COLOUR_TEMP_K))
+        light.set_color(kelvin_to_rgb(temperatures[-1]), frame=frame)
         # Radius 0 gives hard, sharp shadows; up to 50 cm gives soft ones.
-        light.set_radius(
-            0.0 if np.random.rand() < 0.3 else np.random.uniform(0.1, 0.5), frame=frame
-        )
+        radii.append(0.0 if np.random.rand() < 0.3 else np.random.uniform(0.1, 0.5))
+        light.set_radius(radii[-1], frame=frame)
+    return {
+        "num_lights": int(active),
+        "light_power_w": [round(p, 1) for p in powers],
+        "total_light_power_w": round(sum(powers), 1),
+        "light_colour_temp_k": [round(t) for t in temperatures],
+        "hard_shadow_lights": int(sum(r == 0.0 for r in radii)),
+        "glare_light": bool(glare),
+    }
 
 
-def sample_camera(target: np.ndarray) -> np.ndarray:
+def sample_camera(target: np.ndarray) -> tuple[np.ndarray, dict]:
     """Samples a camera pose looking down at the part like the robot's wrist camera.
 
     Args:
         target: the part's centre in world coordinates
 
     Returns:
-        4x4 camera-to-world transform in Blender's camera convention
+        4x4 camera-to-world transform in Blender's camera convention, and the
+        view's camera settings for `image_settings.json`
     """
     # The square root spreads aim points evenly over the disc instead of
     # bunching them at its centre.
@@ -520,10 +576,18 @@ def sample_camera(target: np.ndarray) -> np.ndarray:
         [np.sin(tilt) * np.cos(azimuth), np.sin(tilt) * np.sin(azimuth), np.cos(tilt)]
     )
     # Any roll: the wrist camera turns with the gripper.
-    rotation = bproc.camera.rotation_from_forward_vec(
-        aim - location, inplane_rot=np.random.uniform(-np.pi, np.pi)
-    )
-    return bproc.math.build_transformation_mat(location, rotation)
+    roll = np.random.uniform(-np.pi, np.pi)
+    rotation = bproc.camera.rotation_from_forward_vec(aim - location, inplane_rot=roll)
+    settings = {
+        "camera_distance_m": round(float(distance), 3),
+        # The aim point is off the part, so the part's own distance differs
+        # a little; this one sets the part's size in pixels.
+        "part_distance_m": round(float(np.linalg.norm(location - target)), 3),
+        "camera_tilt_deg": round(float(np.degrees(tilt)), 1),
+        "camera_roll_deg": round(float(np.degrees(roll)), 1),
+        "aim_offset_m": round(float(radius), 3),
+    }
+    return bproc.math.build_transformation_mat(location, rotation), settings
 
 
 def frame_files(chunk: Path, im: int) -> list[Path]:
@@ -543,7 +607,32 @@ def frame_files(chunk: Path, im: int) -> list[Path]:
     ]
 
 
-def drop_hidden_views(train_dir: Path, min_visib: float) -> tuple[int, int]:
+def file_new_settings(
+    train_dir: Path, settings: dict[str, dict[int, dict]], views: list[dict]
+) -> None:
+    """Files the settings of the views just written under their BOP frame ids.
+
+    The BOP writer appends after the last frame id on disk, and may start a
+    new chunk partway, so the new ids are read back rather than predicted:
+    they are the ids on disk with no settings yet, in order.
+
+    Args:
+        train_dir: the BOP `train_pbr` folder
+        settings: per chunk name, the settings of each frame id; updated here
+        views: the settings of the views just written, in render order
+    """
+    new = iter(views)
+    for chunk in sorted(p for p in train_dir.iterdir() if p.is_dir()):
+        filed = settings.setdefault(chunk.name, {})
+        ids = sorted(map(int, json.loads((chunk / "scene_gt.json").read_text())))
+        for im in ids:
+            if im not in filed:
+                filed[im] = next(new)
+
+
+def drop_hidden_views(
+    train_dir: Path, min_visib: float, settings: dict[str, dict[int, dict]]
+) -> tuple[int, int]:
     """Deletes views where too little of the part is visible, from every chunk.
 
     The BOP writer computes `visib_fract` only after writing, so filtering
@@ -554,6 +643,8 @@ def drop_hidden_views(train_dir: Path, min_visib: float) -> tuple[int, int]:
     Args:
         train_dir: the BOP `train_pbr` folder
         min_visib: smallest visible share of the part to keep
+        settings: per chunk name, the settings of each frame id; renumbered
+            here along with the views
 
     Returns:
         (views kept, views dropped), over all chunks
@@ -572,6 +663,7 @@ def drop_hidden_views(train_dir: Path, min_visib: float) -> tuple[int, int]:
         dropped += len(visible) - len(keep)
         if not keep:
             shutil.rmtree(chunk)
+            settings.pop(chunk.name, None)
             continue
         kept += len(keep)
         if len(keep) == len(visible):
@@ -589,6 +681,8 @@ def drop_hidden_views(train_dir: Path, min_visib: float) -> tuple[int, int]:
                 )
         for name in ("scene_gt", "scene_gt_info", "scene_camera"):
             data[name] = {str(new): data[name][str(old)] for old, new in new_id.items()}
+        filed = settings[chunk.name]
+        settings[chunk.name] = {new: filed[old] for old, new in new_id.items()}
         coco = data["scene_gt_coco"]
         coco["images"] = [
             {
@@ -653,6 +747,32 @@ def write_coco(out_dir: Path, part_name: str) -> None:
     (out_dir / "coco_annotations.json").write_text(json.dumps(coco_all))
 
 
+def write_settings(out_dir: Path, settings: dict[str, dict[int, dict]]) -> None:
+    """Writes `image_settings.json`: each image's render settings and visibility.
+
+    Keyed by the image's path relative to `out_dir`, the same as `file_name`
+    in `coco_annotations.json`, so each entry joins to its COCO image.
+
+    Args:
+        out_dir: the output folder, holding `train_pbr/`
+        settings: per chunk name, the settings of each frame id
+    """
+    images = {}
+    for chunk in sorted(p for p in (out_dir / "train_pbr").iterdir() if p.is_dir()):
+        info = json.loads((chunk / "scene_gt_info.json").read_text())
+        for im, view in sorted(settings[chunk.name].items()):
+            part = info[str(im)][0]
+            images[f"train_pbr/{chunk.name}/rgb/{im:06d}.jpg"] = {
+                "bop_scene_id": int(chunk.name),
+                "bop_image_id": im,
+                **view,
+                "visib_fract": round(part["visib_fract"], 3),
+                "bbox_visib_w_px": part["bbox_visib"][2],
+                "bbox_visib_h_px": part["bbox_visib"][3],
+            }
+    (out_dir / "image_settings.json").write_text(json.dumps(images, indent=1))
+
+
 def main() -> int:
     """Renders the requested number of images and writes their labels.
 
@@ -697,14 +817,17 @@ def main() -> int:
     train_dir = args.out / "train_pbr"
     kept = dropped = scenes = 0
     clutter: list[bproc.types.MeshObject] = []
+    # Per BOP chunk name, the settings of each frame id, for image_settings.json.
+    settings: dict[str, dict[int, dict]] = {}
     while kept < args.num_images:
         bproc.utility.reset_keyframes()
         bproc.object.delete_multiple(clutter)
         sim_look = np.random.rand() < SIM_LOOK_PROBABILITY
 
-        part_centre = place_part(part, report["resting_poses"])
-        style_part(part, sim_look)
-        table.replace_materials(sim_table if sim_look else random.choice(textures))
+        part_centre, resting_pose = place_part(part, report["resting_poses"])
+        part_settings = style_part(part, sim_look)
+        table_material = sim_table if sim_look else random.choice(textures)
+        table.replace_materials(table_material)
         wall_material = (
             sim_wall
             if sim_look
@@ -712,20 +835,21 @@ def main() -> int:
         )
         for wall in walls:
             wall.replace_materials(wall_material)
-        clutter = drop_clutter(
+        # Identity, not name: Blender renames repeat materials ("wall.001").
+        wall_textured = any(wall_material is texture for texture in textures)
+        clutter, clutter_meshes = drop_clutter(
             part,
             part_centre,
             templates,
             textures,
             0 if sim_look else np.random.randint(0, MAX_CLUTTER + 1),
         )
-        if sim_look:
-            bproc.renderer.set_world_background([0.5, 0.5, 0.5], strength=1.0)
-        else:
-            # Ambient light from the room: from almost none to moderate.
-            bproc.renderer.set_world_background(
-                [1.0, 1.0, 1.0], strength=log_uniform(0.05, 1.0)
-            )
+        # Ambient light from the room: the sim's flat grey, or white from
+        # almost none to moderate.
+        ambient = 1.0 if sim_look else log_uniform(0.05, 1.0)
+        bproc.renderer.set_world_background(
+            [0.5] * 3 if sim_look else [1.0] * 3, strength=ambient
+        )
         set_lights(lights, sim_look)
 
         scale = np.random.uniform(1 - FOCAL_JITTER, 1 + FOCAL_JITTER)
@@ -734,12 +858,42 @@ def main() -> int:
             IMAGE_W,
             IMAGE_H,
         )
+        scene_settings = {
+            "seed": args.seed,
+            "scene_index": scenes,
+            "sim_look": bool(sim_look),
+            "part_resting_pose": resting_pose,
+            **part_settings,
+            # Texture materials carry the ambientCG asset name, e.g. Wood049.
+            "table_texture": table_material.get_name(),
+            "wall_texture": wall_material.get_name() if wall_textured else None,
+            "wall_colour_rgb": None if wall_textured else base_colour(wall_material),
+            "clutter_simple": len(clutter) - clutter_meshes,
+            "clutter_meshes": clutter_meshes,
+            "ambient_strength": round(ambient, 3),
+            "focal_length_px": round(FX * scale, 1),
+            "horizontal_fov_deg": round(
+                float(np.degrees(2 * np.arctan(IMAGE_W / (2 * FX * scale)))), 1
+            ),
+        }
+        views = []
         # Render only as many views as still needed, so the total is exact.
         for frame in range(min(VIEWS_PER_SCENE, args.num_images - kept)):
-            cam2world = sample_camera(part_centre)
+            cam2world, camera_settings = sample_camera(part_centre)
             bproc.camera.add_camera_pose(cam2world, frame=frame)
-            if not sim_look:
-                animate_lights(lights, part_centre, cam2world[:3, 3], frame)
+            light_settings = (
+                SIM_LIGHT_SETTINGS
+                if sim_look
+                else animate_lights(lights, part_centre, cam2world[:3, 3], frame)
+            )
+            views.append(
+                {
+                    **scene_settings,
+                    "view_index": frame,
+                    **camera_settings,
+                    **light_settings,
+                }
+            )
 
         data = bproc.renderer.render()
         bproc.writer.write_bop(
@@ -750,7 +904,8 @@ def main() -> int:
             color_file_format="JPEG",
             num_worker=BOP_WORKERS,
         )
-        kept, newly_dropped = drop_hidden_views(train_dir, args.min_visib)
+        file_new_settings(train_dir, settings, views)
+        kept, newly_dropped = drop_hidden_views(train_dir, args.min_visib, settings)
         dropped += newly_dropped
         scenes += 1
         print(
@@ -764,6 +919,7 @@ def main() -> int:
         models_dir / f"obj_{PART_OBJ_ID:06d}.ply"
     )
     write_coco(args.out, report["name"])
+    write_settings(args.out, settings)
 
     elapsed = time.time() - start
     summary = {
