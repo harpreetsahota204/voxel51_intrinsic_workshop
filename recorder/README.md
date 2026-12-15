@@ -147,7 +147,7 @@ New episodes carry the field; older samples show it as empty. A pose-error succe
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | A cycle fails with `Pose estimation resulted in 0 detections` | The estimator didn't find the part in that view | Nothing to fix: it's a real outcome. The script resets the world and goes on |
-| `world reset failed (try 1)` | A reset can crash the simulator on its way down; Kubernetes restarts it and resets are refused for about 40 s | Nothing: the script tries six times, 15 s apart. If it gives up, wait for `kubectl get pods -n app-resources` to show all pods ready, then run `inctl world reset --address=localhost:17080` |
+| `world reset failed (try 1)` | A reset can crash the simulator on its way down; Kubernetes restarts it and resets are refused for about 40 s | Nothing: the script tries six times, waiting for the simulator's pod to be ready between tries (after many crashes Kubernetes can take up to 5 minutes to restart it). If it gives up, wait for `kubectl get pods -n app-resources` to show all pods ready, then run `inctl world reset --address=localhost:17080` |
 | `recorder did not see /sim/tf and /camera/rgb` | `sim_tf_relay.py` or `camera_publisher.py` isn't running | `podman ps`, then start the missing container. `recorder.log` in the episode folder shows what the recorder did see |
 | `container record-cycle-recorder already exists` | An earlier run was killed hard | `podman rm -f record-cycle-recorder` |
 | `could not add ... to <dataset>` | Voxel51 is unreachable, or the Python lacks the SDK | Fix the connection, then run `add_episodes.py` as above |

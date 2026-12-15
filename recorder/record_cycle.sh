@@ -143,7 +143,10 @@ world_reset() {
       return 0
     fi
     log "world reset failed (try $try)"
+    # After repeated crashes Kubernetes waits longer before each restart (up
+    # to 5 min), so wait for the pods instead of a fixed pause.
     sleep 15
+    kubectl wait --for=condition=Ready pod --all -n app-resources --timeout=300s >/dev/null 2>&1 || true
   done
   return 1
 }
