@@ -18,7 +18,8 @@ The README's [What the workshop shows](README.md#what-the-workshop-shows) sectio
 | `setup/04_perception/` | Install the perception models and register the block, so the robot can run its full cycle (`perception.sh`) | The Nebius machine |
 | `recorder/` | Records the running sim into MCAP files Voxel51 can play, live and after the fact; `record_cycle.sh` records N cycles, one episode each with an `outcome.json`, and adds them to a Voxel51 dataset; `score_episodes.py` adds whether the robot saw the part right (`pose_ok`) | The machine running the sim |
 | `synthetic_data/` | Checks whether the robot can pick a part from its mesh (`check_part.py`), puts a checked part into the OMTS workcell (`make_omts_part.py`), and renders labeled training images of it (`render_part.py`) | Any machine with `uv`; the second needs our OMTS fork, the third an NVIDIA GPU (or a slow CPU run) |
-| `training/`, `voxel51/` | Empty so far: the rest of the loop's code goes here | |
+| `training/` | Builds the held-out test set from recorded cycles: the robot camera's images labeled from simulator truth, plus the zero-shot model's predictions (`make_sim_test_set.py`). The fine-tuning notebook isn't written yet | Any machine with `uv` and the recordings |
+| `voxel51/` | Empty so far | |
 
 Do the `setup/` folders in order. Each folder's `README.md` is written for humans and has every command.
 

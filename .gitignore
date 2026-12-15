@@ -20,3 +20,4 @@ recorder/backup/
 synthetic_data/parts/
 synthetic_data/downloads/
 synthetic_data/renders/
+training/test_sets/
