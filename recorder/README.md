@@ -118,8 +118,30 @@ baseline_001/
 | `prompt` | The text prompt the pose estimator used, from its own summary |
 | `perception_dumps` | The pose estimator's debug folders from this cycle, one per estimate (a retried estimate has several) |
 | `mcap`, `cycle_log` | Paths to the recording and the log |
+| `pose_ok` | `true` if the pose the robot acted on was within 10% of the part's diameter of the truth (ADD-S, below). `null` when it can't be scored, with the reason in `pose_note`. Added by `score_episodes.py` |
+| `success_ran_and_seen` | `success` and `pose_ok` both true: the workshop's measure of a good cycle. `null` if the cycle ran but its pose couldn't be scored |
+| `pose_add_s_mm`, `pose_threshold_mm` | The ADD-S error and the threshold it is held to, millimetres |
+| `pose_add_mm`, `pose_translation_error_mm`, `pose_rotation_error_deg` | For information: ADD (the same error without allowing for symmetry), how far the part's origin was off, and by how many degrees it was turned |
+| `pose_true_resting_pose`, `pose_estimated_resting_pose` | Which of `check_part.py`'s resting poses the part really lay in, and which one the estimate put it in, numbered as in the part's `report.json` |
 
-`success` is the robot's own verdict. The simulated gripper has no friction, so a pick that reaches the part counts as held, and a pose that is a few millimetres off can still pass. The recording holds the truth (`/sim/tf`) next to the estimate, which is where a stricter, pose-error-based success measure will come from.
+`success` is the robot's own verdict. The simulated gripper has no friction, so a pick that reaches the part counts as held, and a pose that is a few millimetres off can still pass. `score_episodes.py` adds the stricter check.
+
+## Score the pose: did the robot see the part right?
+
+A cycle succeeds when OMTS ran every step (`success`) and the robot saw the part where it really was (`pose_ok`). The workshop compares the baseline with the fine-tuned model on `success_ran_and_seen`, and reports the other two next to it.
+
+```bash
+uv run score_episodes.py $RECORDINGS_DIR/episodes
+```
+
+It adds the `pose_*` and `success_ran_and_seen` fields above to each finished episode's `outcome.json` (rerunning replaces them, and changes nothing else), then prints the three rates, why cycles failed, and, for cycles that failed with "0 grasps found", whether the estimate was flipped and which resting pose the part really lay in. Run it after `record_cycle.sh`, and again after rerunning `episode_outcome.py` on an episode, which drops the fields. It reads the part's mesh from `../synthetic_data/parts/<part>/`, or from `--part-dir`.
+
+How it decides:
+
+- **Which poses.** The estimate is the pose the pose estimator wrote into the robot's belief (`/tf`, the part's frame under `root`) just before the gripper picked the part. The truth is the simulator's pose of the part (`/sim/tf`) at that moment, before anything touched it.
+- **The error: ADD-S.** Move points spread over the part's surface by both poses, and average, for each estimated point, the distance to the nearest true point.
+- **No symmetry list needed.** A part that looks the same turned around (a cube, a cylinder) scores close to 0 in every look-alike pose, so this works for any CAD file as it is.
+- **The threshold: 10% of the diameter** (the largest distance across the part). It is the cut-off pose results on LINEMOD and YCB-Video are reported with, and it scales with the part: 8.7 mm for the IPD bracket, which is 87 mm corner to corner.
 
 ## See the episodes in Voxel51
 
@@ -140,7 +162,7 @@ Every key in `outcome.json` becomes a field of the Voxel51 sample, so a new fiel
 1. Compute it in `build_outcome()` in [`episode_outcome.py`](episode_outcome.py) and add it to the returned dict. Keep values plain JSON (number, string, true/false, list).
 2. Record a cycle, or rerun `episode_outcome.py` on an old episode folder with the same arguments.
 
-New episodes carry the field; older samples show it as empty. A pose-error success measure, for example, would read `/sim/tf` and `/tf` from the episode's MCAP and add `pose_error_mm` and `pose_ok` here.
+New episodes carry the field; older samples show it as empty. A field computed from the recording, like the pose score, can instead go in a separate script that updates `outcome.json`, as `score_episodes.py` does.
 
 ## Troubleshooting
 
