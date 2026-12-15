@@ -6,8 +6,8 @@ At the workshop we show the results of steps 1 to 4, which we run beforehand, an
 
 | Step | Status |
 | --- | --- |
-| 1. Baseline | Planned. Recording cycles into Voxel51 works today for the stock block |
-| 2. Curate | Planned |
+| 1. Baseline | In progress. Checking a part (`check_part.py`), putting it in the sim (`make_omts_part.py`) and recording N cycles with their outcomes (`record_cycle.sh`) work. Baseline scores not computed yet |
+| 2. Curate | In progress. The renderer works (`render_part.py`); curating in Voxel51 not started |
 | 3. Fine-tune and evaluate | Planned |
 | 4. Deploy | Planned |
 | 5. Live pick | Planned |

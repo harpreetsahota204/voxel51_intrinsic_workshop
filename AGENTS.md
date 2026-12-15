@@ -4,7 +4,7 @@ This repo gets a workshop attendee from nothing to a simulated robot workcell th
 
 ## The workshop story
 
-The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. The setup in `setup/01`–`04` works, and so do the three tools in `synthetic_data/` (part check, sim part, renderer). The rest of the loop (recording cycles, training, deploying) isn't built yet, so don't describe it as working.
+The README's [What the workshop shows](README.md#what-the-workshop-shows) section has the loop the workshop walks through: run a new part zero-shot as a baseline, curate synthetic images in Voxel51, fine-tune and evaluate a model, deploy it in OMTS as a ROS node, and compare against the baseline. The setup in `setup/01`–`04` works, and so do the three tools in `synthetic_data/` (part check, sim part, renderer) and `recorder/record_cycle.sh` (records N cycles with their outcomes). The rest of the loop (curating, training, deploying) isn't built yet, so don't describe it as working.
 
 ## Layout
 

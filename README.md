@@ -42,7 +42,7 @@ Do these in order. Each step's README has every command, a time and cost estimat
 | [02 · Install Intrinsic Core](setup/02_intrinsic_core/README.md) | Intrinsic Core and OMTS running in simulation | 1 h 10 min, mostly an unattended build |
 | [03 · Watch the robot](setup/03_viewer/README.md) | The workcell in your browser | 2 min |
 | [04 · Perception](setup/04_perception/README.md) | The robot finds the block and runs its whole job: pick, load the CNC machine, return | 15 min |
-| 05 · The loop | Record cycles, curate, fine-tune, evaluate, and redeploy. *Not written yet* | |
+| 05 · The loop | Record cycles, curate, fine-tune, evaluate, and redeploy. *Partly built*: the tools that exist so far are in [`synthetic_data/`](synthetic_data/README.md) (check a part, put it in the sim, render training images) and [`recorder/`](recorder/README.md) (record cycles with outcomes). [`LOOP.md`](LOOP.md) has the status of each step | |
 
 **Cost:** about $0.90/hour while the machine runs, and roughly $5 in total if you delete it after the workshop. Stop it when you're not using it ([how](setup/01_nebius_vm/README.md#stop-start-delete)).
 
